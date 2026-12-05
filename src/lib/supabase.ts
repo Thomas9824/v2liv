@@ -1,0 +1,85 @@
+import { createClient } from '@supabase/supabase-js';
+import type { GeocodeCache, Livraison, PlanningEntry } from '../types/database';
+
+const isDev = import.meta.env.DEV;
+const supabaseUrl = isDev
+  ? `${window.location.origin}/supabase-proxy`
+  : (import.meta.env.VITE_SUPABASE_URL as string);
+
+const supabaseKey =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || 'proxy-anon-key';
+
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+  },
+});
+
+const PAGE_SIZE = 1000;
+
+export async function fetchAllLivraisons(): Promise<Livraison[]> {
+  const allRows: Livraison[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('livraisons')
+      .select('*')
+      .order('id', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows.push(...(data as Livraison[]));
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
+export async function fetchAllPlanning(): Promise<PlanningEntry[]> {
+  const allRows: PlanningEntry[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('planning')
+      .select('*')
+      .order('id', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows.push(...(data as PlanningEntry[]));
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
+export async function fetchAllGeocodeCache(): Promise<GeocodeCache[]> {
+  const allRows: GeocodeCache[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('geocode_cache')
+      .select('*')
+      .order('adresse', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows.push(...(data as GeocodeCache[]));
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}

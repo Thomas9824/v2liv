@@ -1,0 +1,269 @@
+import { useMemo, useState } from 'react';
+import { Calendar, ChevronRight } from 'lucide-react';
+import type {
+  DeliveryRun,
+  PeriodGranularity,
+  PeriodSummary,
+  PlanningEntry,
+} from '../types/database';
+import {
+  formatCurrency,
+  formatNumber,
+  getDayKey,
+  getISOWeekInfo,
+  getMonthKey,
+  parseFrenchDate,
+} from '../lib/analytics';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './ui/table';
+import { Badge } from './ui/badge';
+import { Dialog, DialogContent } from './ui/dialog';
+
+interface PeriodBreakdownTableProps {
+  summaries: PeriodSummary[];
+  granularity: PeriodGranularity;
+  onGranularityChange: (g: PeriodGranularity) => void;
+  runs: DeliveryRun[];
+  planning: PlanningEntry[];
+  hideAmounts: boolean;
+}
+
+export function PeriodBreakdownTable({
+  summaries,
+  granularity,
+  onGranularityChange,
+  runs,
+  planning,
+  hideAmounts,
+}: PeriodBreakdownTableProps) {
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodSummary | null>(null);
+
+  const reversedSummaries = useMemo(
+    () => summaries.slice().reverse(),
+    [summaries]
+  );
+
+  const periodDetails = useMemo(() => {
+    if (!selectedPeriod) return { runs: [], shifts: [] };
+
+    const matchKey = (d: Date | null) => {
+      if (!d) return false;
+      if (granularity === 'day') return getDayKey(d) === selectedPeriod.key;
+      if (granularity === 'week') return getISOWeekInfo(d).key === selectedPeriod.key;
+      if (granularity === 'month') return getMonthKey(d) === selectedPeriod.key;
+      return String(d.getFullYear()) === selectedPeriod.key;
+    };
+
+    return {
+      runs: runs.filter((r) => matchKey(r.parsedDate)),
+      shifts: planning.filter((p) => matchKey(parseFrenchDate(p.Date))),
+    };
+  }, [selectedPeriod, granularity, runs, planning]);
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+          <div>
+            <CardTitle>Détail par période</CardTitle>
+            <p className="mt-1 text-xs text-zinc-500">
+              Clique sur une ligne pour voir le détail des trajets et shifts
+            </p>
+          </div>
+
+          <Tabs
+            value={granularity}
+            onValueChange={(v) => onGranularityChange(v as PeriodGranularity)}
+          >
+            <TabsList>
+              <TabsTrigger value="day">Jour</TabsTrigger>
+              <TabsTrigger value="week">Semaine</TabsTrigger>
+              <TabsTrigger value="month">Mois</TabsTrigger>
+              <TabsTrigger value="year">Année</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          <div className="max-h-[380px] overflow-y-auto">
+            <Table>
+              <TableHeader className="sticky top-0 bg-white/95 backdrop-blur-sm z-10">
+                <TableRow>
+                  <TableHead className="pl-5">Période</TableHead>
+                  <TableHead className="text-right">Heures</TableHead>
+                  <TableHead className="text-right">Fixe (7,50€/h)</TableHead>
+                  <TableHead className="text-right">Courses</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Taux</TableHead>
+                  <TableHead className="text-right">Trajets / Cmd</TableHead>
+                  <TableHead className="text-right pr-5">Distance</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {reversedSummaries.map((p) => (
+                  <TableRow
+                    key={p.key}
+                    onClick={() => setSelectedPeriod(p)}
+                    className="cursor-pointer"
+                  >
+                    <TableCell className="pl-5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-zinc-950">
+                          {p.subLabel}
+                        </span>
+                        <ChevronRight className="h-3 w-3 text-zinc-300" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right text-zinc-600 tabular-nums">
+                      {formatNumber(p.hoursWorked, 1)}h
+                    </TableCell>
+                    <TableCell className="text-right text-zinc-600 tabular-nums">
+                      {formatCurrency(p.basePay, hideAmounts)}
+                    </TableCell>
+                    <TableCell className="text-right text-zinc-600 tabular-nums">
+                      {formatCurrency(p.deliveryPay, hideAmounts)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-zinc-950 tabular-nums">
+                      {formatCurrency(p.totalPay, hideAmounts)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums whitespace-nowrap">
+                      <Badge variant="subtle">
+                        {hideAmounts
+                          ? '•• €/h'
+                          : `${formatNumber(p.hourlyRate, 2)} €/h`}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right text-zinc-600 tabular-nums">
+                      {p.runsCount}{' '}
+                      <span className="text-zinc-400">({p.ordersCount})</span>
+                    </TableCell>
+                    <TableCell className="text-right text-zinc-600 tabular-nums pr-5">
+                      {formatNumber(p.distanceKm, 1)} km
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Period Drill-Down Dialog */}
+      <Dialog
+        open={selectedPeriod !== null}
+        onOpenChange={(open) => !open && setSelectedPeriod(null)}
+      >
+        <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col overflow-hidden p-0">
+          {selectedPeriod && (
+            <>
+              <div className="border-b border-zinc-100 px-5 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-4 w-4 text-zinc-500" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-950">
+                      {selectedPeriod.subLabel}
+                    </h3>
+                    <p className="text-xs text-zinc-500 tabular-nums">
+                      {formatNumber(selectedPeriod.hoursWorked, 2)}h ·{' '}
+                      {selectedPeriod.runsCount} trajets ({selectedPeriod.ordersCount}{' '}
+                      commandes) · {formatNumber(selectedPeriod.distanceKm, 1)} km
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold text-zinc-950 tabular-nums">
+                    {formatCurrency(selectedPeriod.totalPay, hideAmounts)}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 tabular-nums">
+                    {hideAmounts
+                      ? '•• €/h'
+                      : `${formatNumber(selectedPeriod.hourlyRate, 2)} €/h`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-y-auto p-5 space-y-4">
+                <div className="grid grid-cols-3 gap-3 text-xs">
+                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
+                    <p className="text-zinc-500">Fixe (7,50 €/h)</p>
+                    <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
+                      {formatCurrency(selectedPeriod.basePay, hideAmounts)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
+                    <p className="text-zinc-500">Gains courses</p>
+                    <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
+                      {formatCurrency(selectedPeriod.deliveryPay, hideAmounts)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
+                    <p className="text-zinc-500">Groupage trajets</p>
+                    <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
+                      {selectedPeriod.simpleRuns}S · {selectedPeriod.doubleRuns}D ·{' '}
+                      {selectedPeriod.tripleRuns}T
+                    </p>
+                  </div>
+                </div>
+
+                {periodDetails.shifts.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 mb-2">
+                      Shifts Planning ({periodDetails.shifts.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {periodDetails.shifts.map((s) => (
+                        <Badge key={s.id} variant="outline" className="py-1 px-2.5">
+                          {s.Date} · {s.TYPE} · {formatNumber(s.Heure, 2)}h
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 mb-2">
+                    Trajets ({periodDetails.runs.length})
+                  </p>
+                  <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200/80">
+                    {periodDetails.runs.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 pr-3">
+                          <p className="font-medium text-zinc-900 truncate">
+                            {r.restaurants.join(' + ')}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 tabular-nums">
+                            {r.date} · {r.codes.join(', ')}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                          <Badge variant="secondary">{r.type}</Badge>
+                          <span className="text-zinc-500">
+                            {formatNumber(r.distanceReal, 2)} km
+                          </span>
+                          <span className="font-semibold text-zinc-950 w-16 text-right">
+                            {formatCurrency(r.gainReal, hideAmounts)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

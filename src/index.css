@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  :root {
+    --canvas: #f0f0ee;
+    --surface: #ffffff;
+    --ink: #111113;
+  }
+
+  * {
+    border-color: rgba(17, 17, 19, 0.08);
+  }
+
+  html {
+    background-color: var(--canvas);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-feature-settings: "ss01", "cv11", "calt";
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: #18181b;
+    color: #fafafa;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum", "ss01", "cv11";
+  }
+}
+
+.app-shell {
+  background:
+    radial-gradient(1100px 420px at 18% -8%, rgba(255, 255, 255, 0.72), transparent 58%),
+    radial-gradient(900px 380px at 88% 0%, rgba(255, 255, 255, 0.45), transparent 52%),
+    linear-gradient(180deg, #f3f3f1 0%, #ecece9 100%);
+}
+
+.app-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  opacity: 0.038;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.stat-number {
+  font-family: var(--font-mono);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-inset {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(247, 247, 245, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(17, 17, 19, 0.05);
+}
+
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.status-dot {
+  animation: status-pulse 2.4s ease-in-out infinite;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px !important;
+  border: 1px solid rgba(17, 17, 19, 0.08);
+  box-shadow: 0 12px 32px rgba(17, 17, 19, 0.12) !important;
+}
+
+.leaflet-popup-content {
+  font-family: var(--font-sans) !important;
+  margin: 12px 14px !important;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(17, 17, 19, 0.14);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(17, 17, 19, 0.28);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

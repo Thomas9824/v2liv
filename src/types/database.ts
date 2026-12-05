@@ -1,0 +1,119 @@
+export interface Livraison {
+  id: number;
+  Date: string;
+  'Code Course': string | null;
+  Restaurant: string | null;
+  Type: string | null;
+  'Gain réel (€)': number | null;
+  'Distance réelle (km)': number | null;
+  'Gain affiché (€)': number | null;
+  'Distance affichée (km)': number | null;
+  'Adresse livraison': string | null;
+  'Adresse restaurant': string | null;
+  'Distance calculée (km)': number | null;
+}
+
+export interface PlanningEntry {
+  id: number;
+  Date: string;
+  Heure: number;
+  TYPE: string;
+}
+
+export interface GeocodeCache {
+  adresse: string;
+  lat: number;
+  lng: number;
+  created_at: string;
+}
+
+export interface DeliveryCoordinate {
+  address: string;
+  lat: number;
+  lng: number;
+}
+
+export interface DeliveryRun {
+  id: string;
+  date: string;
+  parsedDate: Date;
+  monthKey: string;
+  type: 'Simple' | 'Double' | 'Triple';
+  orders: Livraison[];
+  orderCount: number;
+  restaurants: string[];
+  codes: string[];
+  gainReal: number;
+  gainDisplayed: number;
+  distanceReal: number;
+  distanceCalculated: number | null;
+  euroPerKm: number;
+  shiftType: string | null;
+  shiftHours: number | null;
+  deliveryPoints: DeliveryCoordinate[];
+}
+
+export interface DeliveryMapPoint {
+  address: string;
+  lat: number;
+  lng: number;
+  count: number;
+  totalGain: number;
+  restaurants: string[];
+  lastDate: string;
+  isAngersArea: boolean;
+}
+
+export type PeriodGranularity = 'day' | 'week' | 'month' | 'year';
+
+export interface PeriodSummary {
+  key: string;
+  label: string;
+  subLabel: string;
+  startDate: Date;
+  hoursWorked: number;
+  shiftsCount: number;
+  basePay: number;
+  deliveryPay: number;
+  totalPay: number;
+  hourlyRate: number;
+  runsCount: number;
+  ordersCount: number;
+  distanceKm: number;
+  euroPerKm: number;
+  simpleRuns: number;
+  doubleRuns: number;
+  tripleRuns: number;
+}
+
+export interface WeekdayStat {
+  dayIndex: number;
+  dayName: string;
+  shortName: string;
+  hoursWorked: number;
+  totalPay: number;
+  deliveryPay: number;
+  hourlyRate: number;
+  runsCount: number;
+  ordersCount: number;
+  euroPerKm: number;
+}
+
+export interface AnalyticsRecords {
+  bestSimple: DeliveryRun | null;
+  bestDouble: DeliveryRun | null;
+  bestTriple: DeliveryRun | null;
+  bestEuroPerKm: DeliveryRun | null;
+  longestRun: DeliveryRun | null;
+  bestDayByPay: PeriodSummary | null;
+  bestDayByHourly: PeriodSummary | null;
+  busiestDay: PeriodSummary | null;
+}
+
+export type NavTab =
+  | 'dashboard'
+  | 'analytics'
+  | 'planning'
+  | 'restaurants'
+  | 'map'
+  | 'settings';
