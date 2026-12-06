@@ -147,9 +147,9 @@ export function DashboardView({
       {/* Left Main Column */}
       <div className="xl:col-span-8 space-y-5">
         {/* 3 Monochrome KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="bg-zinc-950 text-zinc-50 border-zinc-900 shadow-[0_10px_28px_rgba(17,17,19,0.18)]">
-            <CardContent className="p-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <Card className="dither-dark col-span-2 border-zinc-900 text-zinc-50 shadow-[0_10px_28px_rgba(17,17,17,0.18)] sm:col-span-1">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                   Revenu Net Total
@@ -166,7 +166,7 @@ export function DashboardView({
                   )}
                 </button>
               </div>
-              <p className="stat-number mt-3 text-[26px] font-medium text-zinc-50">
+              <p className="stat-number mt-3 text-2xl font-medium text-zinc-50 sm:text-[26px]">
                 {formatCurrency(stats.totalNetPay, hideAmounts)}
               </p>
               <div className="mt-3 flex items-center gap-2 text-[11px] text-zinc-400">
@@ -185,11 +185,11 @@ export function DashboardView({
           </Card>
 
           <Card>
-            <CardContent className="p-5">
+            <CardContent className="p-4 sm:p-5">
               <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                 Taux Horaire Réel
               </span>
-              <p className="stat-number mt-3 text-[26px] font-medium text-zinc-950">
+              <p className="stat-number mt-3 text-xl font-medium text-zinc-950 sm:text-[26px]">
                 {hideAmounts
                   ? '•• €/h'
                   : `${formatNumber(stats.hourlyRate, 2)} €/h`}
@@ -204,12 +204,15 @@ export function DashboardView({
           </Card>
 
           <Card>
-            <CardContent className="p-5">
+            <CardContent className="p-4 sm:p-5">
               <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                 Trajets & Rentabilité
               </span>
-              <p className="stat-number mt-3 text-[26px] font-medium text-zinc-950">
-                {runs.length.toLocaleString('fr-FR')} trajets
+              <p className="stat-number mt-3 text-xl font-medium text-zinc-950 sm:text-[26px]">
+                {runs.length.toLocaleString('fr-FR')}
+                <span className="ml-1 font-sans text-[11px] tracking-tight">
+                  trajets
+                </span>
               </p>
               <div className="mt-3 flex items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
                 <Badge variant="subtle">

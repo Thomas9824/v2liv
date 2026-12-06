@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Store } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { Livraison } from '../types/database';
 import {
   aggregateRestaurants,
@@ -26,6 +26,7 @@ import {
   TableRow,
 } from './ui/table';
 import { Badge } from './ui/badge';
+import { PixelGlyph } from './ui/pixel-glyph';
 
 interface RestaurantsViewProps {
   livraisons: Livraison[];
@@ -75,10 +76,10 @@ export function RestaurantsView({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]">
-            <Store className="h-4 w-4" />
+          <div className="dither-dark flex h-9 w-9 items-center justify-center rounded-[8px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.2)]">
+            <PixelGlyph name="restaurants" size={16} />
           </div>
           <div>
             <CardTitle>
@@ -93,19 +94,19 @@ export function RestaurantsView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 sm:w-48">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer un restaurant..."
-              className="w-48 pl-8"
+              className="w-full pl-8"
             />
           </div>
 
           <Select value={monthFilter} onValueChange={setMonthFilter}>
-            <SelectTrigger className="w-[160px]">
+            <SelectTrigger className="w-full sm:w-[160px]">
               <SelectValue placeholder="Période" />
             </SelectTrigger>
             <SelectContent>
@@ -122,7 +123,7 @@ export function RestaurantsView({
             value={sortBy}
             onValueChange={(v) => setSortBy(v as RestaurantSortKey)}
           >
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger className="w-full sm:w-[180px]">
               <SelectValue placeholder="Trier par" />
             </SelectTrigger>
             <SelectContent>
@@ -136,7 +137,68 @@ export function RestaurantsView({
         </div>
       </CardHeader>
 
-      <CardContent className="p-0">
+      <CardContent className="space-y-2 p-3 sm:hidden">
+        {restaurants.slice(0, 100).map((restaurant, index) => (
+          <article
+            key={restaurant.name}
+            className="pixel-grid rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-zinc-950">
+                  <span className="mr-1.5 font-mono text-[10px] text-zinc-400">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  {restaurant.name}
+                </p>
+                {restaurant.uniqueAddresses > 0 && (
+                  <p className="mt-1 text-[10px] text-zinc-500">
+                    {restaurant.uniqueAddresses} adresses livrées
+                  </p>
+                )}
+              </div>
+              <p className="shrink-0 text-right">
+                <span className="block text-xs font-semibold tabular-nums text-zinc-950">
+                  {formatCurrency(restaurant.totalRevenue, hideAmounts)}
+                </span>
+                <span className="text-[10px] text-zinc-500">
+                  {restaurant.count} livraisons
+                </span>
+              </p>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[10px]">
+              <div>
+                <p className="text-zinc-400">Groupées</p>
+                <p className="mt-0.5 tabular-nums text-zinc-700">
+                  {formatNumber(restaurant.groupedSharePct, 0)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-zinc-400">Gain moyen</p>
+                <p className="mt-0.5 tabular-nums text-zinc-700">
+                  {formatCurrency(restaurant.avgRevenue, hideAmounts)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-zinc-400">Distance moyenne</p>
+                <p className="mt-0.5 tabular-nums text-zinc-700">
+                  {formatNumber(restaurant.avgDistance, 2)} km
+                </p>
+                <p className="mt-0.5 tabular-nums text-zinc-500">
+                  {formatNumber(restaurant.euroPerKm, 2)} €/km
+                </p>
+              </div>
+            </div>
+          </article>
+        ))}
+        {restaurants.length === 0 && (
+          <p className="py-8 text-center text-xs text-zinc-400">
+            Aucun restaurant trouvé pour cette sélection.
+          </p>
+        )}
+      </CardContent>
+
+      <CardContent className="hidden p-0 sm:block">
         <Table>
           <TableHeader>
             <TableRow>

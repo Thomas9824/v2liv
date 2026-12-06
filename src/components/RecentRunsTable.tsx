@@ -59,7 +59,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+      <CardHeader className="flex flex-col items-stretch gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Derniers Trajets</CardTitle>
           <p className="mt-1 text-xs text-zinc-500">
@@ -67,19 +67,19 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 sm:w-48">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Resto, code, adresse..."
-              className="w-48 pl-8"
+              className="w-full pl-8"
             />
           </div>
 
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-[120px]">
+            <SelectTrigger className="w-full sm:w-[120px]">
               <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
@@ -92,7 +92,72 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
         </div>
       </CardHeader>
 
-      <CardContent className="p-0">
+      <CardContent className="space-y-2 p-3 sm:hidden">
+        {filtered.map((run) => {
+          const isSelected = selectedIds.has(run.id);
+          return (
+            <article
+              key={run.id}
+              className="pixel-grid rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <Checkbox
+                  checked={isSelected}
+                  aria-label={`Sélectionner le trajet ${run.restaurants.join(', ')}`}
+                  onCheckedChange={() => toggleSelect(run.id)}
+                  className="mt-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-zinc-950">
+                    {run.restaurants.join(' + ')}
+                  </p>
+                  <p className="mt-0.5 truncate text-[10px] text-zinc-500">
+                    {run.codes.join(' · ')}
+                  </p>
+                </div>
+                <Badge variant={run.orderCount > 1 ? 'default' : 'secondary'}>
+                  {run.type}{run.orderCount > 1 ? ` ×${run.orderCount}` : ''}
+                </Badge>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[10px]">
+                <div>
+                  <p className="text-zinc-400">Date</p>
+                  <p className="mt-0.5 font-medium text-zinc-800">
+                    {run.date}
+                    {run.shiftType && (
+                      <span className="block text-zinc-500">
+                        {run.shiftType} · {run.shiftHours}h
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-zinc-400">Distance</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-zinc-800">
+                    {formatNumber(run.distanceReal, 2)} km
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-zinc-400">Gain trajet</p>
+                  <p className="mt-0.5 font-semibold tabular-nums text-zinc-950">
+                    {formatCurrency(run.gainReal, hideAmounts)}
+                  </p>
+                  <p className="text-zinc-500">
+                    {formatNumber(run.euroPerKm, 2)} €/km
+                  </p>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+        {filtered.length === 0 && (
+          <p className="py-8 text-center text-xs text-zinc-400">
+            Aucun trajet trouvé.
+          </p>
+        )}
+      </CardContent>
+
+      <CardContent className="hidden p-0 sm:block">
         <Table>
           <TableHeader>
             <TableRow>

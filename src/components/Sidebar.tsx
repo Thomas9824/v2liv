@@ -1,16 +1,6 @@
-import {
-  BarChart3,
-  CalendarClock,
-  LayoutDashboard,
-  MapPin,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  Settings,
-  Store,
-} from 'lucide-react';
 import type { NavTab } from '../types/database';
 import { cn } from '../lib/utils';
+import { PixelGlyph, type PixelGlyphName } from './ui/pixel-glyph';
 import { Separator } from './ui/separator';
 
 interface SidebarProps {
@@ -37,23 +27,24 @@ export function Sidebar({
   const mainMenu: {
     id: NavTab;
     label: string;
-    icon: typeof LayoutDashboard;
+    icon: PixelGlyphName;
     badge?: number;
   }[] = [
-    { id: 'dashboard', label: 'Vue générale', icon: LayoutDashboard },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'planning', label: 'Planning', icon: CalendarClock, badge: planningCount },
-    { id: 'restaurants', label: 'Restaurants', icon: Store },
-    { id: 'map', label: 'Carte', icon: MapPin },
+    { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
+    { id: 'analytics', label: 'Analytics', icon: 'analytics' },
+    { id: 'planning', label: 'Planning', icon: 'planning', badge: planningCount },
+    { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
+    { id: 'map', label: 'Carte', icon: 'map' },
   ];
 
   return (
-    <aside
-      className={cn(
-        'sticky top-0 h-screen flex flex-col border-r border-zinc-950/[0.06] bg-white/40 backdrop-blur-xl transition-all duration-200 shrink-0 select-none',
-        collapsed ? 'w-[68px]' : 'w-[240px]'
-      )}
-    >
+    <>
+      <aside
+        className={cn(
+          'sticky top-0 h-screen flex-col border-r border-zinc-950/[0.07] bg-white/55 backdrop-blur-xl transition-all duration-200 shrink-0 select-none hidden md:flex',
+          collapsed ? 'w-[68px]' : 'w-[240px]'
+        )}
+      >
       <div
         className={cn(
           'flex h-14 items-center shrink-0',
@@ -62,8 +53,8 @@ export function Sidebar({
       >
         {!collapsed && (
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-zinc-950 text-zinc-50 text-[10px] font-semibold tracking-[-0.04em] shadow-[0_1px_2px_rgba(17,17,19,0.24)]">
-              V2
+            <div className="dither-dark flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.24)]">
+              <PixelGlyph name="mark" size={16} />
             </div>
             <span className="text-[13px] font-semibold tracking-[-0.03em] text-zinc-950 truncate">
               V2Liv
@@ -73,13 +64,13 @@ export function Sidebar({
         <button
           onClick={onToggleCollapse}
           title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-950/[0.05] hover:text-zinc-900 transition-colors cursor-pointer"
+          className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-950/[0.05] hover:text-zinc-900 transition-colors cursor-pointer"
         >
-          {collapsed ? (
-            <PanelLeftOpen className="h-4 w-4" />
-          ) : (
-            <PanelLeftClose className="h-4 w-4" />
-          )}
+          <PixelGlyph
+            name="collapse"
+            size={16}
+            className={collapsed ? 'rotate-180' : ''}
+          />
         </button>
       </div>
 
@@ -88,12 +79,12 @@ export function Sidebar({
           onClick={onOpenSearch}
           title="Rechercher (⌘K)"
           className={cn(
-            'flex w-full items-center rounded-lg border border-zinc-950/[0.08] bg-white/70 py-1.5 text-xs text-zinc-500 hover:bg-white hover:text-zinc-900 transition-colors cursor-pointer shadow-[0_1px_1px_rgba(17,17,19,0.03)]',
+            'flex w-full items-center rounded-md border border-zinc-950/[0.08] bg-white/70 py-2 text-xs text-zinc-500 hover:bg-white hover:text-zinc-900 transition-colors cursor-pointer shadow-[0_1px_1px_rgba(17,17,19,0.03)]',
             collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
           )}
         >
           <span className="flex items-center gap-2">
-            <Search className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+            <PixelGlyph name="search" size={14} className="text-zinc-400" />
             {!collapsed && <span>Rechercher</span>}
           </span>
           {!collapsed && (
@@ -113,7 +104,6 @@ export function Sidebar({
           )}
           <nav className="space-y-0.5">
             {mainMenu.map((item) => {
-              const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -121,19 +111,18 @@ export function Sidebar({
                   onClick={() => onSelectTab(item.id)}
                   title={collapsed ? item.label : undefined}
                   className={cn(
-                    'flex w-full items-center rounded-lg py-1.5 text-[13px] font-medium tracking-tight transition-all duration-150 cursor-pointer',
+                    'flex w-full items-center rounded-md py-2 text-[13px] font-medium tracking-tight transition-all duration-150 cursor-pointer',
                     isActive
-                      ? 'bg-zinc-950 text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]'
+                        ? 'dither-dark text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]'
                       : 'text-zinc-600 hover:bg-zinc-950/[0.04] hover:text-zinc-950',
                     collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
                   )}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={cn(
-                        'h-4 w-4 shrink-0',
-                        isActive ? 'text-zinc-50' : 'text-zinc-400'
-                      )}
+                    <PixelGlyph
+                      name={item.icon}
+                      size={16}
+                      className={isActive ? 'text-zinc-50' : 'text-zinc-400'}
                     />
                     {!collapsed && (
                       <span className="truncate">{item.label}</span>
@@ -169,16 +158,15 @@ export function Sidebar({
             className={cn(
               'flex w-full items-center gap-2.5 rounded-lg py-1.5 text-[13px] font-medium tracking-tight transition-all duration-150 cursor-pointer',
               activeTab === 'settings'
-                ? 'bg-zinc-950 text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]'
+                ? 'dither-dark text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]'
                 : 'text-zinc-600 hover:bg-zinc-950/[0.04] hover:text-zinc-950',
               collapsed ? 'justify-center px-0' : 'px-2.5'
             )}
           >
-            <Settings
-              className={cn(
-                'h-4 w-4 shrink-0',
-                activeTab === 'settings' ? 'text-zinc-50' : 'text-zinc-400'
-              )}
+            <PixelGlyph
+              name="settings"
+              size={16}
+              className={activeTab === 'settings' ? 'text-zinc-50' : 'text-zinc-400'}
             />
             {!collapsed && <span className="truncate">Paramètres</span>}
           </button>
@@ -197,7 +185,7 @@ export function Sidebar({
               : undefined
           }
         >
-          <span className="status-dot h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-950" />
+          <span className="status-dot h-1.5 w-1.5 shrink-0 bg-zinc-950" />
           {!collapsed && (
             <div className="min-w-0">
               <p className="truncate text-[11px] font-medium tracking-tight text-zinc-900">
@@ -211,6 +199,36 @@ export function Sidebar({
           )}
         </div>
       </div>
-    </aside>
+      </aside>
+      <nav
+        aria-label="Navigation principale"
+        className="fixed inset-x-2.5 z-40 grid grid-cols-6 gap-1 rounded-[14px] border border-zinc-950/[0.1] bg-white/90 p-1.5 shadow-[0_8px_28px_rgba(17,17,17,0.13)] backdrop-blur-xl md:hidden"
+        style={{ bottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+      >
+        {[
+          ...mainMenu,
+          { id: 'settings' as NavTab, label: 'Paramètres', icon: 'settings' as PixelGlyphName },
+        ].map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onSelectTab(item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
+              className={cn(
+                'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[9px] px-0.5 text-[9px] font-medium leading-none transition-colors',
+                isActive ? 'dither-dark text-zinc-50' : 'text-zinc-500 hover:bg-zinc-950/[0.04]'
+              )}
+            >
+              <PixelGlyph name={item.icon} size={16} />
+              <span className="max-w-full truncate">
+                {item.id === 'dashboard' ? 'Accueil' : item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
   );
 }

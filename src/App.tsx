@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ChevronRight,
-  Download,
-  RefreshCw,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type {
   GeocodeCache,
   Livraison,
@@ -16,6 +11,7 @@ import {
   fetchAllGeocodeCache,
   fetchAllLivraisons,
   fetchAllPlanning,
+  insertPlanning,
 } from './lib/supabase';
 import {
   buildJoinedRuns,
@@ -28,8 +24,10 @@ import { PlanningView } from './components/PlanningView';
 import { RestaurantsView } from './components/RestaurantsView';
 import { MapView } from './components/MapView';
 import { CommandPalette } from './components/CommandPalette';
+import { ScreenshotImportDialog } from './components/ScreenshotImportDialog';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
+import { PixelGlyph } from './components/ui/pixel-glyph';
 
 const TAB_TITLES: Record<NavTab, string> = {
   dashboard: 'Vue générale',
@@ -54,6 +52,7 @@ export function App() {
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
 
   const [livraisons, setLivraisons] = useState<Livraison[]>([]);
@@ -90,6 +89,14 @@ export function App() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const handleAddPlanning = useCallback(
+    async (entry: Omit<PlanningEntry, 'id'>) => {
+      const created = await insertPlanning(entry);
+      setPlanning((current) => [created, ...current]);
+    },
+    []
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -129,44 +136,74 @@ export function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-zinc-950/[0.06] bg-white/55 backdrop-blur-xl px-8">
-          <div className="flex items-center gap-2 text-[11px] tracking-tight">
-            <span className="text-zinc-400">V2Liv</span>
-            <ChevronRight className="h-3 w-3 text-zinc-300" />
-            <span className="font-medium text-zinc-950">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-zinc-950/[0.07] bg-white/85 px-3 backdrop-blur-xl sm:px-8">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] tracking-tight">
+            <span className="dither-dark flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-white sm:hidden">
+              <PixelGlyph name="mark" size={14} />
+            </span>
+            <span className="hidden text-zinc-400 sm:inline">V2Liv</span>
+            <ChevronRight className="hidden h-3 w-3 text-zinc-300 sm:inline" />
+            <span className="truncate font-medium text-zinc-950">
               {TAB_TITLES[activeTab]}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="ml-2 flex shrink-0 items-center gap-1 sm:gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setSearchOpen(true)}
+              title="Rechercher"
+              aria-label="Rechercher"
+              className="h-10 w-10 md:hidden"
+            >
+              <PixelGlyph name="search" size={15} />
+            </Button>
             <Button
               variant="outline"
               size="icon"
               onClick={loadData}
               disabled={loading}
               title="Actualiser"
+              aria-label="Actualiser les données"
+              className="h-10 w-10 md:h-8 md:w-8"
             >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+              <PixelGlyph
+                name="refresh"
+                size={15}
+                className={loading ? 'animate-spin' : ''}
               />
             </Button>
 
             <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              title="Importer les courses depuis des captures d’écran"
+              aria-label="Importer les courses depuis des images"
+              className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+            >
+              <PixelGlyph name="import" size={15} />
+              <span className="hidden sm:inline">Importer images</span>
+            </Button>
+            <Button
               onClick={() => exportLivraisonsCSV(livraisons)}
               disabled={livraisons.length === 0}
+              title="Exporter les livraisons en CSV"
+              aria-label="Exporter les livraisons en CSV"
+              className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Exporter CSV</span>
+              <PixelGlyph name="export" size={15} />
+              <span className="hidden sm:inline">Exporter CSV</span>
             </Button>
           </div>
         </header>
 
-        <main className="flex-1 px-8 py-7 max-w-[1440px] w-full mx-auto">
-          <div className="mb-7">
-            <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-zinc-950">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-x-hidden px-3 pb-28 pt-4 sm:px-8 sm:py-7 md:pb-7">
+          <div className="mb-4 sm:mb-7">
+            <h1 className="text-xl font-semibold tracking-[-0.04em] text-zinc-950 sm:text-[22px]">
               {TAB_TITLES[activeTab]}
             </h1>
-            <p className="mt-1.5 text-[13px] text-zinc-500 tracking-tight">
+            <p className="mt-1.5 text-xs tracking-tight text-zinc-500 sm:text-[13px]">
               {TAB_DESCRIPTIONS[activeTab]}
             </p>
           </div>
@@ -179,9 +216,9 @@ export function App() {
               </CardContent>
             </Card>
           ) : loading && livraisons.length === 0 ? (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 animate-pulse">
+            <div className="grid grid-cols-1 gap-4 animate-pulse xl:grid-cols-12 xl:gap-5">
               <div className="xl:col-span-8 space-y-5">
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                   <div className="h-32 rounded-2xl bg-white/80 border border-zinc-950/[0.06]" />
                   <div className="h-32 rounded-2xl bg-white/80 border border-zinc-950/[0.06]" />
                   <div className="h-32 rounded-2xl bg-white/80 border border-zinc-950/[0.06]" />
@@ -219,6 +256,7 @@ export function App() {
                   planning={planning}
                   runs={runs}
                   hideAmounts={hideAmounts}
+                  onAddPlanning={handleAddPlanning}
                 />
               )}
 
@@ -241,12 +279,12 @@ export function App() {
                 <Card className="max-w-xl">
                   <CardHeader>
                     <div className="flex items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 text-zinc-700" />
+                      <PixelGlyph name="settings" size={16} className="text-zinc-700" />
                       <CardTitle>Paramètres</CardTitle>
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="flex items-center justify-between border-t border-zinc-950/[0.05] pt-4 text-xs">
+                    <div className="flex flex-col items-start justify-between gap-3 border-t border-zinc-950/[0.05] pt-4 text-xs sm:flex-row sm:items-center">
                       <div>
                         <p className="font-medium text-zinc-900">
                           Mode confidentialité
@@ -264,7 +302,7 @@ export function App() {
                       </Button>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-zinc-950/[0.05] pt-4 text-xs">
+                    <div className="flex flex-col items-start justify-between gap-3 border-t border-zinc-950/[0.05] pt-4 text-xs sm:flex-row sm:items-center">
                       <div>
                         <p className="font-medium text-zinc-900">
                           Taux horaire fixe appliqué
@@ -290,6 +328,12 @@ export function App() {
         onClose={() => setSearchOpen(false)}
         onSelectTab={setActiveTab}
         runs={runs}
+      />
+      <ScreenshotImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        livraisons={livraisons}
+        onSaved={loadData}
       />
     </div>
   );

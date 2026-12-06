@@ -1,0 +1,953 @@
+import { useMemo, useRef, useState } from 'react';
+import { AlertCircle, Check, FileImage, LoaderCircle, Upload, X } from 'lucide-react';
+import type { Livraison } from '../types/database';
+import { insertLivraisons, updateLivraison } from '../lib/supabase';
+import {
+  extractDate,
+  findCompleteRedCards,
+  parseScreenshotCard,
+  type ExtractedCourse,
+} from '../lib/screenshotImport';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from './ui/dialog';
+import { Input } from './ui/input';
+
+interface ScreenshotImportDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  livraisons: Livraison[];
+  onSaved: () => Promise<void>;
+}
+
+interface CourseFields {
+  date: string;
+  code: string;
+  restaurant: string;
+  restaurantAddress: string;
+  deliveryAddress: string;
+  gain: string;
+  distance: string;
+}
+
+interface CourseReview {
+  id: string;
+  fields: CourseFields;
+  extracted: ExtractedCourse;
+  sources: string[];
+  existing: Livraison | null;
+  ambiguous: boolean;
+  selected: boolean;
+  replaceExisting: boolean;
+}
+
+function normalizeCode(code: string | null): string {
+  return (code ?? '').replace(/\s+/g, '').toUpperCase();
+}
+
+function normalizeDate(value: string | null | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return trimmed;
+  return `${match[1].padStart(2, '0')}/${match[2].padStart(2, '0')}/${match[3]}`;
+}
+
+function deliveryIdentity(code: string, date: string): string {
+  return JSON.stringify([normalizeCode(code), normalizeDate(date)]);
+}
+
+function toNumber(value: string): number | null {
+  const parsed = Number(value.replace(',', '.'));
+  return value.trim() !== '' && Number.isFinite(parsed) ? parsed : null;
+}
+
+function isValidFrenchDate(value: string): boolean {
+  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return false;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function formatAmount(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function getMatches(
+  livraisons: Livraison[],
+  code: string,
+  date: string
+): Livraison[] {
+  const normalized = normalizeCode(code);
+  return livraisons.filter(
+    (delivery) =>
+      normalizeCode(delivery['Code Course']) === normalized &&
+      (!date.trim() || normalizeDate(delivery.Date) === normalizeDate(date))
+  );
+}
+
+function resolveReviewMatch(
+  review: CourseReview,
+  livraisons: Livraison[]
+): CourseReview {
+  const matches = getMatches(
+    livraisons,
+    review.fields.code,
+    review.fields.date
+  );
+  const existing = matches.length === 1 ? matches[0] : null;
+
+  if (!existing) {
+    return { ...review, existing: null, ambiguous: matches.length > 1 };
+  }
+
+  return {
+    ...review,
+    existing,
+    ambiguous: false,
+    fields: {
+      ...review.fields,
+      date: review.fields.date || existing.Date,
+      restaurant: review.fields.restaurant || existing.Restaurant || '',
+      restaurantAddress:
+        review.fields.restaurantAddress ||
+        existing['Adresse restaurant'] ||
+        '',
+      deliveryAddress:
+        review.fields.deliveryAddress ||
+        existing['Adresse livraison'] ||
+        '',
+      gain: review.fields.gain || formatAmount(existing['Gain réel (€)']),
+      distance:
+        review.fields.distance ||
+        formatAmount(existing['Distance réelle (km)']),
+    },
+  };
+}
+
+function isReviewReady(review: CourseReview): boolean {
+  return (
+    review.fields.code.trim() !== '' &&
+    isValidFrenchDate(review.fields.date) &&
+    review.fields.restaurantAddress.trim() !== '' &&
+    review.fields.deliveryAddress.trim() !== '' &&
+    toNumber(review.fields.gain) !== null &&
+    toNumber(review.fields.distance) !== null
+  );
+}
+
+function getDuplicateReviewIds(reviews: CourseReview[]): Set<string> {
+  const byIdentity = new Map<string, string[]>();
+  for (const review of reviews) {
+    if (!review.selected || !isReviewReady(review)) continue;
+    const identity = deliveryIdentity(review.fields.code, review.fields.date);
+    const ids = byIdentity.get(identity) ?? [];
+    ids.push(review.id);
+    byIdentity.set(identity, ids);
+  }
+
+  return new Set(
+    [...byIdentity.values()]
+      .filter((ids) => ids.length > 1)
+      .flat()
+  );
+}
+
+function getDifferences(
+  review: CourseReview,
+  existing: Livraison
+): Array<[string, string, string]> {
+  const differences: Array<[string, string, string]> = [];
+  const compareText = (
+    label: string,
+    value: string,
+    stored: string | null
+  ) => {
+    if (value.trim() && stored?.trim() && value.trim() !== stored.trim()) {
+      differences.push([label, value.trim(), stored.trim()]);
+    }
+  };
+
+  compareText('Restaurant', review.fields.restaurant, existing.Restaurant);
+  compareText(
+    'Adresse restaurant',
+    review.fields.restaurantAddress,
+    existing['Adresse restaurant']
+  );
+  compareText(
+    'Adresse livraison',
+    review.fields.deliveryAddress,
+    existing['Adresse livraison']
+  );
+
+  const gain = toNumber(review.fields.gain);
+  const storedGain = existing['Gain réel (€)'];
+  if (
+    gain !== null &&
+    storedGain !== null &&
+    storedGain !== undefined &&
+    gain !== storedGain
+  ) {
+    differences.push(['Gain', String(gain), String(storedGain)]);
+  }
+
+  const distance = toNumber(review.fields.distance);
+  const storedDistance = existing['Distance réelle (km)'];
+  if (
+    distance !== null &&
+    storedDistance !== null &&
+    storedDistance !== undefined &&
+    distance !== storedDistance
+  ) {
+    differences.push(['Distance', String(distance), String(storedDistance)]);
+  }
+
+  return differences;
+}
+
+function getChanges(
+  review: CourseReview,
+  existing: Livraison
+): Partial<Omit<Livraison, 'id'>> {
+  const changes: Partial<Omit<Livraison, 'id'>> = {};
+  const setString = (
+    key: keyof CourseFields,
+    databaseKey: keyof Omit<Livraison, 'id'>
+  ) => {
+    const value = review.fields[key].trim();
+    const current = existing[databaseKey];
+    if (
+      value &&
+      (!current ||
+        String(current).trim() === '' ||
+        (review.replaceExisting && String(current).trim() !== value))
+    ) {
+      Object.assign(changes, { [databaseKey]: value });
+    }
+  };
+  const setNumber = (
+    key: 'gain' | 'distance',
+    databaseKeys: [keyof Omit<Livraison, 'id'>, keyof Omit<Livraison, 'id'>]
+  ) => {
+    const value = toNumber(review.fields[key]);
+    if (value === null) return;
+    for (const databaseKey of databaseKeys) {
+      const current = existing[databaseKey];
+      if (
+        (current === null || current === undefined) ||
+        (review.replaceExisting && Number(current) !== value)
+      ) {
+        Object.assign(changes, { [databaseKey]: value });
+      }
+    }
+  };
+
+  setString('date', 'Date');
+  setString('code', 'Code Course');
+  setString('restaurant', 'Restaurant');
+  setString('restaurantAddress', 'Adresse restaurant');
+  setString('deliveryAddress', 'Adresse livraison');
+  setNumber('gain', ['Gain réel (€)', 'Gain affiché (€)']);
+  setNumber('distance', ['Distance réelle (km)', 'Distance affichée (km)']);
+  return changes;
+}
+
+function makeNewDelivery(review: CourseReview): Omit<Livraison, 'id'> {
+  const gain = toNumber(review.fields.gain);
+  const distance = toNumber(review.fields.distance);
+  if (gain === null || distance === null) {
+    throw new Error('Un montant ou une distance est invalide.');
+  }
+  return {
+    Date: review.fields.date.trim(),
+    'Code Course': review.fields.code.trim().toUpperCase(),
+    Restaurant: review.fields.restaurant.trim() || null,
+    Type: null,
+    'Gain réel (€)': gain,
+    'Distance réelle (km)': distance,
+    'Gain affiché (€)': gain,
+    'Distance affichée (km)': distance,
+    'Adresse livraison': review.fields.deliveryAddress.trim(),
+    'Adresse restaurant': review.fields.restaurantAddress.trim(),
+    'Distance calculée (km)': null,
+  };
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String(error.message);
+  }
+  return 'Une erreur inconnue est survenue.';
+}
+
+export function ScreenshotImportDialog({
+  open,
+  onOpenChange,
+  livraisons,
+  onSaved,
+}: ScreenshotImportDialogProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [reviews, setReviews] = useState<CourseReview[]>([]);
+  const [processing, setProcessing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [unreadableCards, setUnreadableCards] = useState(0);
+  const [noCompleteCards, setNoCompleteCards] = useState<string[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const duplicateReviewIds = useMemo(
+    () => getDuplicateReviewIds(reviews),
+    [reviews]
+  );
+  const readyCount = useMemo(
+    () =>
+      reviews.filter(
+        (review) =>
+          review.selected &&
+          !review.ambiguous &&
+          !duplicateReviewIds.has(review.id) &&
+          isReviewReady(review)
+      ).length,
+    [duplicateReviewIds, reviews]
+  );
+
+  const updateReview = (
+    id: string,
+    update: (review: CourseReview) => CourseReview
+  ) => {
+    setReviews((current) =>
+      current.map((review) => {
+        if (review.id !== id) return review;
+        const updated = update(review);
+        const identityChanged =
+          normalizeCode(updated.fields.code) !==
+            normalizeCode(review.fields.code) ||
+          normalizeDate(updated.fields.date) !==
+            normalizeDate(review.fields.date);
+        return resolveReviewMatch(
+          {
+            ...updated,
+            replaceExisting: identityChanged
+              ? false
+              : updated.replaceExisting,
+          },
+          livraisons
+        );
+      })
+    );
+  };
+
+  const processImages = async () => {
+    if (files.length === 0) return;
+    setProcessing(true);
+    setProgress('Initialisation de la reconnaissance locale…');
+    setReviews([]);
+    setUnreadableCards(0);
+    setNoCompleteCards([]);
+    setError(null);
+    setMessage(null);
+
+    const byIdentity = new Map<
+      string,
+      { course: ExtractedCourse; sources: Set<string> }
+    >();
+    let failedCards = 0;
+    let undatedCardIndex = 0;
+    const emptyImages: string[] = [];
+    let worker:
+      | {
+          recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>;
+          terminate: () => Promise<unknown>;
+        }
+      | undefined;
+
+    try {
+      const { createWorker } = await import('tesseract.js');
+      worker = await createWorker('fra+eng', undefined, {
+        logger: (event) => {
+          if (event.status === 'loading language traineddata') {
+            setProgress('Chargement du modèle OCR…');
+          }
+        },
+      });
+
+      for (const [fileIndex, file] of files.entries()) {
+        setProgress(`Analyse de l’image ${fileIndex + 1}/${files.length} : ${file.name}`);
+        const cards = await findCompleteRedCards(file);
+        if (cards.length === 0) {
+          emptyImages.push(file.name);
+          continue;
+        }
+
+        const bitmap = await createImageBitmap(file);
+        try {
+          const sourceCanvas = document.createElement('canvas');
+          sourceCanvas.width = bitmap.width;
+          sourceCanvas.height = bitmap.height;
+          const sourceContext = sourceCanvas.getContext('2d');
+          if (!sourceContext) throw new Error(`Impossible de lire ${file.name}.`);
+          sourceContext.drawImage(bitmap, 0, 0);
+
+          let previousEnd = 0;
+          for (const [cardIndex, card] of cards.entries()) {
+            let visibleDate: string | null = null;
+            const gapStart = Math.max(previousEnd, card.startY - 300);
+            const gapHeight = card.startY - gapStart;
+            if (gapHeight >= 55) {
+              const gap = document.createElement('canvas');
+              gap.width = sourceCanvas.width;
+              gap.height = gapHeight;
+              const gapContext = gap.getContext('2d');
+              if (!gapContext) throw new Error('Impossible de lire la date de la capture.');
+              gapContext.drawImage(
+                sourceCanvas,
+                0,
+                gapStart,
+                sourceCanvas.width,
+                gapHeight,
+                0,
+                0,
+                gap.width,
+                gap.height
+              );
+              const gapText = (await worker.recognize(gap)).data.text;
+              visibleDate = extractDate(gapText);
+            }
+
+            setProgress(
+              `Lecture de l’image ${fileIndex + 1}/${files.length}, carte ${cardIndex + 1}/${cards.length}`
+            );
+            const text = (await worker.recognize(card.canvas)).data.text;
+            const course = parseScreenshotCard(text, visibleDate);
+            if (!course) {
+              failedCards += 1;
+              previousEnd = card.endY;
+              continue;
+            }
+
+            const normalizedCode = normalizeCode(course.code);
+            const identity = course.date
+              ? deliveryIdentity(normalizedCode, course.date)
+              : JSON.stringify([normalizedCode, null, undatedCardIndex++]);
+            const duplicate = byIdentity.get(identity);
+            if (duplicate) {
+              duplicate.sources.add(file.name);
+              for (const key of [
+                'date',
+                'restaurant',
+                'restaurantAddress',
+                'deliveryAddress',
+                'completedAt',
+              ] as const) {
+                if (!duplicate.course[key] && course[key]) {
+                  duplicate.course[key] = course[key];
+                }
+              }
+              if (duplicate.course.distanceKm === null) {
+                duplicate.course.distanceKm = course.distanceKm;
+              }
+              if (duplicate.course.gain === null) {
+                duplicate.course.gain = course.gain;
+              }
+            } else {
+              byIdentity.set(identity, {
+                course,
+                sources: new Set([file.name]),
+              });
+            }
+            previousEnd = card.endY;
+          }
+        } finally {
+          bitmap.close();
+        }
+      }
+
+      const parsed = [...byIdentity.entries()].map(([identity, value]) => {
+        const course = value.course;
+        const review: CourseReview = {
+          id: identity,
+          fields: {
+            date: course.date || '',
+            code: course.code,
+            restaurant: course.restaurant,
+            restaurantAddress: course.restaurantAddress,
+            deliveryAddress: course.deliveryAddress,
+            gain: formatAmount(course.gain),
+            distance: formatAmount(course.distanceKm),
+          },
+          extracted: course,
+          sources: [...value.sources],
+          existing: null,
+          ambiguous: false,
+          selected: true,
+          replaceExisting: false,
+        };
+        const resolved = resolveReviewMatch(review, livraisons);
+        return {
+          ...resolved,
+          selected:
+            !resolved.existing ||
+            Object.keys(getChanges(resolved, resolved.existing)).length > 0,
+        } satisfies CourseReview;
+      });
+
+      setReviews(parsed);
+      setUnreadableCards(failedCards);
+      setNoCompleteCards(emptyImages);
+      setProgress('');
+      if (parsed.length === 0) {
+        setMessage('Aucune carte complète avec un code de course lisible.');
+      }
+    } catch (caught) {
+      setError(`La lecture des images a échoué : ${errorMessage(caught)}`);
+      setProgress('');
+    } finally {
+      if (worker) await worker.terminate();
+      setProcessing(false);
+    }
+  };
+
+  const saveCourses = async () => {
+    const selectedReviews = reviews.filter((review) => review.selected);
+    const selected = selectedReviews.map((review) =>
+      resolveReviewMatch(review, livraisons)
+    );
+    const duplicateIds = getDuplicateReviewIds(selected);
+    if (selected.some((review) => review.ambiguous)) {
+      setError(
+        'Plusieurs courses correspondent au même code et à la même date. Vérifiez le code ou la date avant l’enregistrement.'
+      );
+      return;
+    }
+    if (duplicateIds.size > 0) {
+      setError(
+        'Plusieurs lignes sélectionnées ont le même code et la même date. Gardez une seule ligne ou corrigez le code ou la date.'
+      );
+      return;
+    }
+    if (selected.some((review) => !isReviewReady(review))) {
+      setError('Complétez les champs requis avant l’enregistrement.');
+      return;
+    }
+    if (selected.length === 0) return;
+
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    let insertedCount = 0;
+    let updatedCount = 0;
+
+    try {
+      const newReviews = selected.filter((review) => !review.existing);
+      if (newReviews.length > 0) {
+        const inserted = await insertLivraisons(
+          newReviews.map(makeNewDelivery)
+        );
+        insertedCount = inserted.length;
+        setReviews((current) =>
+          current.map((review) => {
+            const created = inserted.find(
+              (row) =>
+                deliveryIdentity(row['Code Course'] ?? '', row.Date) ===
+                deliveryIdentity(review.fields.code, review.fields.date)
+            );
+            return created ? { ...review, existing: created } : review;
+          })
+        );
+      }
+
+      for (const review of selected.filter((entry) => entry.existing)) {
+        const existing = review.existing;
+        if (!existing) continue;
+        const changes = getChanges(review, existing);
+        if (Object.keys(changes).length === 0) continue;
+        const updated = await updateLivraison(existing.id, changes);
+        updatedCount += 1;
+        setReviews((current) =>
+          current.map((entry) =>
+            entry.id === review.id
+              ? {
+                  ...entry,
+                  existing: updated,
+                  fields: {
+                    ...entry.fields,
+                    date: updated.Date,
+                    restaurant: updated.Restaurant ?? '',
+                    restaurantAddress: updated['Adresse restaurant'] ?? '',
+                    deliveryAddress: updated['Adresse livraison'] ?? '',
+                    gain: formatAmount(updated['Gain réel (€)']),
+                    distance: formatAmount(updated['Distance réelle (km)']),
+                  },
+                  extracted: {
+                    ...entry.extracted,
+                    date: updated.Date,
+                    restaurant: updated.Restaurant ?? '',
+                    restaurantAddress: updated['Adresse restaurant'] ?? '',
+                    deliveryAddress: updated['Adresse livraison'] ?? '',
+                    gain: updated['Gain réel (€)'] ?? null,
+                    distanceKm: updated['Distance réelle (km)'] ?? null,
+                  },
+                  replaceExisting: false,
+                }
+              : entry
+          )
+        );
+      }
+
+      await onSaved();
+      setMessage(
+        `${insertedCount} course(s) ajoutée(s), ${updatedCount} course(s) complétée(s).`
+      );
+      setReviews((current) =>
+        current.map((review) => ({ ...review, selected: false }))
+      );
+    } catch (caught) {
+      setError(
+        `Import interrompu après ${insertedCount} ajout(s) et ${updatedCount} mise(s) à jour : ${errorMessage(caught)}. Actualisez les données avant de réessayer.`
+      );
+      await onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = () => {
+    setFiles([]);
+    setReviews([]);
+    setUnreadableCards(0);
+    setNoCompleteCards([]);
+    setProgress('');
+    setMessage(null);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!processing && !saving) onOpenChange(nextOpen);
+      }}
+    >
+      <DialogContent className="top-[4%] max-h-[92vh] max-w-5xl overflow-y-auto p-0">
+        <Card className="border-0 shadow-none">
+          <CardHeader className="relative pr-14">
+            <DialogTitle asChild>
+              <CardTitle>Importer l’historique depuis des images</CardTitle>
+            </DialogTitle>
+            <DialogDescription asChild>
+              <p className="text-xs leading-relaxed text-zinc-500">
+                La reconnaissance s’exécute dans votre navigateur, sans envoyer les captures.
+                Seules les cartes rouges complètes sont lues ; les cartes tronquées et les
+                fichiers texte sont ignorés. Les doublons sont regroupés par code et date :
+                un même code sur des jours différents reste une course distincte. Vérifiez
+                manuellement les dates que l’OCR n’a pas reconnues.
+              </p>
+            </DialogDescription>
+            <DialogClose asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Fermer l’import"
+                className="absolute right-4 top-4"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </DialogClose>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                ref={inputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/heic"
+                multiple
+                disabled={processing || saving}
+                onChange={(event) => {
+                  const selected = Array.from(event.target.files ?? [])
+                    .filter((file) => file.type.startsWith('image/'))
+                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+                  setFiles(selected);
+                  setReviews([]);
+                  setError(null);
+                  setMessage(null);
+                }}
+                className="h-10 flex-1 py-2"
+              />
+              <Button
+                onClick={processImages}
+                disabled={files.length === 0 || processing || saving}
+                className="h-10"
+              >
+                {processing ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileImage className="h-4 w-4" />
+                )}
+                Lire {files.length ? `${files.length} image(s)` : 'les images'}
+              </Button>
+            </div>
+
+            {progress && (
+              <div className="flex items-center gap-2 text-xs text-zinc-600">
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                <span>{progress}</span>
+              </div>
+            )}
+
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+            {message && (
+              <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
+                <Check className="h-4 w-4 shrink-0" />
+                <span>{message}</span>
+              </div>
+            )}
+
+            {reviews.length > 0 && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-zinc-950/[0.06] py-3 text-xs">
+                  <p className="font-medium text-zinc-900">
+                    {reviews.length} course(s) reconnue(s), doublons regroupés par code et jour
+                  </p>
+                  <Badge variant="outline">{readyCount} prête(s) à enregistrer</Badge>
+                </div>
+
+                <div className="max-h-[48vh] space-y-2 overflow-y-auto pr-1">
+                  {reviews.map((review) => {
+                    const changes = review.existing
+                      ? getChanges(review, review.existing)
+                      : null;
+                    const differences = review.existing
+                      ? getDifferences(review, review.existing)
+                      : [];
+                    const hasDuplicateIdentity =
+                      duplicateReviewIds.has(review.id);
+                    const isReady = isReviewReady(review);
+
+                    return (
+                      <details
+                        key={review.id}
+                        className="rounded-xl border border-zinc-950/[0.08] bg-white"
+                      >
+                        <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Sélectionner ${review.fields.code}`}
+                            checked={review.selected}
+                            disabled={review.ambiguous || !isReady}
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={(event) =>
+                              updateReview(review.id, (entry) => ({
+                                ...entry,
+                                selected: event.target.checked,
+                              }))
+                            }
+                          />
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-900">
+                            {review.fields.code || 'Code à vérifier'}
+                          </span>
+                          <Badge variant={review.ambiguous ? 'default' : review.existing ? 'secondary' : 'outline'}>
+                            {hasDuplicateIdentity
+                              ? 'Code + jour en double'
+                              : review.ambiguous
+                              ? 'Code/date ambigus en base'
+                              : review.existing
+                                ? changes && Object.keys(changes).length > 0
+                                  ? 'À compléter'
+                                  : 'Déjà en base'
+                                : 'Nouvelle course'}
+                          </Badge>
+                          {!isReady && (
+                            <span className="hidden text-[10px] text-amber-700 sm:inline">
+                              Champs requis à vérifier
+                            </span>
+                          )}
+                        </summary>
+                        <div className="space-y-3 border-t border-zinc-950/[0.06] p-3">
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Code course
+                              <Input
+                                value={review.fields.code}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, code: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Date (jj/mm/aaaa)
+                              <Input
+                                placeholder="15/11/2026"
+                                value={review.fields.date}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, date: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Restaurant
+                              <Input
+                                value={review.fields.restaurant}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, restaurant: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Adresse restaurant
+                              <Input
+                                value={review.fields.restaurantAddress}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: {
+                                      ...entry.fields,
+                                      restaurantAddress: event.target.value,
+                                    },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Adresse de livraison
+                              <Input
+                                value={review.fields.deliveryAddress}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: {
+                                      ...entry.fields,
+                                      deliveryAddress: event.target.value,
+                                    },
+                                  }))
+                                }
+                              />
+                            </label>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Gain (€)
+                              <Input
+                                inputMode="decimal"
+                                value={review.fields.gain}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, gain: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <label className="space-y-1 text-[11px] text-zinc-500">
+                              Distance (km)
+                              <Input
+                                inputMode="decimal"
+                                value={review.fields.distance}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, distance: event.target.value },
+                                  }))
+                                }
+                              />
+                            </label>
+                            <p className="self-end text-[10px] text-zinc-400">
+                              {review.sources.length} capture(s) · {review.extracted.completedAt || 'heure non détectée'}
+                            </p>
+                          </div>
+                          {review.ambiguous && (
+                            <p className="text-xs text-red-700">
+                              Plusieurs courses correspondent à ce code et à cette date. Si la date est absente ou incorrecte, corrigez-la pour distinguer les courses.
+                            </p>
+                          )}
+                          {hasDuplicateIdentity && (
+                            <p className="text-xs text-red-700">
+                              Une autre ligne sélectionnée a le même code et le même jour. Gardez une seule ligne ou corrigez le code ou la date.
+                            </p>
+                          )}
+                          {differences.length > 0 && (
+                            <label className="flex items-start gap-2 text-xs text-amber-800">
+                              <input
+                                type="checkbox"
+                                checked={review.replaceExisting}
+                                onChange={(event) =>
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    replaceExisting: event.target.checked,
+                                  }))
+                                }
+                              />
+                              <span>
+                                Remplacer les valeurs déjà présentes qui diffèrent de la capture
+                                ({differences.map(([name]) => name).join(', ')})
+                              </span>
+                            </label>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+
+                {(unreadableCards > 0 || noCompleteCards.length > 0) && (
+                  <p className="text-[11px] text-amber-700">
+                    {unreadableCards > 0 &&
+                      `${unreadableCards} carte(s) complète(s) sans code lisible ont été ignorées. `}
+                    {noCompleteCards.length > 0 &&
+                      `${noCompleteCards.length} image(s) sans carte rouge complète ignorée(s).`}
+                  </p>
+                )}
+
+                <div className="flex flex-col justify-between gap-2 border-t border-zinc-950/[0.06] pt-3 sm:flex-row sm:items-center">
+                  <Button variant="ghost" onClick={reset} disabled={saving || processing}>
+                    Recommencer
+                  </Button>
+                  <Button onClick={saveCourses} disabled={readyCount === 0 || saving || processing}>
+                    {saving ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    Enregistrer {readyCount} course(s)
+                  </Button>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </DialogContent>
+    </Dialog>
+  );
+}

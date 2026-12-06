@@ -18,6 +18,46 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 
 const PAGE_SIZE = 1000;
 
+export async function insertLivraisons(
+  rows: Array<Omit<Livraison, 'id'>>
+): Promise<Livraison[]> {
+  const { data, error } = await supabase
+    .from('livraisons')
+    .insert(rows)
+    .select('*');
+
+  if (error) throw error;
+  return (data ?? []) as Livraison[];
+}
+
+export async function updateLivraison(
+  id: number,
+  changes: Partial<Omit<Livraison, 'id'>>
+): Promise<Livraison> {
+  const { data, error } = await supabase
+    .from('livraisons')
+    .update(changes)
+    .eq('id', id)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data as Livraison;
+}
+
+export async function insertPlanning(
+  entry: Omit<PlanningEntry, 'id'>
+): Promise<PlanningEntry> {
+  const { data, error } = await supabase
+    .from('planning')
+    .insert(entry)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data as PlanningEntry;
+}
+
 export async function fetchAllLivraisons(): Promise<Livraison[]> {
   const allRows: Livraison[] = [];
   let from = 0;

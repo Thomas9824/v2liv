@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { DeliveryMapPoint, GeocodeCache, Livraison } from '../types/database';
 import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
+import { PixelGlyph } from './ui/pixel-glyph';
 
 interface MapViewProps {
   livraisons: Livraison[];
@@ -135,8 +136,8 @@ export function MapView({
       <Card className="xl:col-span-8 overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.2)]">
-              <MapPin className="h-4 w-4" />
+            <div className="dither-dark flex h-8 w-8 items-center justify-center rounded-[7px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.2)]">
+              <PixelGlyph name="map" size={15} />
             </div>
             <div>
               <CardTitle>Carte des points de livraison</CardTitle>
@@ -155,14 +156,13 @@ export function MapView({
         <CardContent className="p-0">
           <div
             ref={mapContainerRef}
-            style={{ height: '540px', width: '100%' }}
-            className="border-t border-zinc-950/[0.05] z-0 [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0"
+            className="z-0 h-[360px] w-full border-t border-zinc-950/[0.05] sm:h-[540px] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0"
           />
         </CardContent>
       </Card>
 
       {/* Delivery Addresses Directory */}
-      <Card className="xl:col-span-4 flex flex-col max-h-[620px]">
+      <Card className="flex max-h-[48vh] flex-col xl:col-span-4 xl:max-h-[620px]">
         <CardHeader className="pb-3 space-y-3">
           <div>
             <CardTitle>Adresses livrées ({filteredPoints.length})</CardTitle>

@@ -7,20 +7,23 @@
 
 @layer base {
   :root {
-    --canvas: #f0f0ee;
+    --canvas: #f1f1ef;
     --surface: #ffffff;
-    --ink: #111113;
+    --ink: #111111;
   }
 
   * {
-    border-color: rgba(17, 17, 19, 0.08);
+    border-color: rgba(17, 17, 17, 0.09);
   }
 
   html {
     background-color: var(--canvas);
+    min-width: 320px;
   }
 
   body {
+    min-width: 320px;
+    overflow-x: hidden;
     font-family: var(--font-sans);
     background-color: var(--canvas);
     color: var(--ink);
@@ -31,8 +34,13 @@
   }
 
   ::selection {
-    background: #18181b;
+    background: #111111;
     color: #fafafa;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(17, 17, 17, 0.72);
+    outline-offset: 2px;
   }
 
   .tabular-nums {
@@ -43,9 +51,8 @@
 
 .app-shell {
   background:
-    radial-gradient(1100px 420px at 18% -8%, rgba(255, 255, 255, 0.72), transparent 58%),
-    radial-gradient(900px 380px at 88% 0%, rgba(255, 255, 255, 0.45), transparent 52%),
-    linear-gradient(180deg, #f3f3f1 0%, #ecece9 100%);
+    radial-gradient(circle, rgba(17, 17, 17, 0.07) 0.6px, transparent 0.8px) 0 0 / 5px 5px,
+    linear-gradient(180deg, #f4f4f2 0%, #eaeae7 100%);
 }
 
 .app-grain {
@@ -53,9 +60,11 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  opacity: 0.038;
+  opacity: 0.08;
   mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-image: radial-gradient(rgba(17, 17, 17, 0.34) 0.55px, transparent 0.7px);
+  background-size: 4px 4px;
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.68) 72%, transparent 100%);
 }
 
 .stat-number {
@@ -67,6 +76,26 @@
 .surface-inset {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(247, 247, 245, 0.95));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(17, 17, 19, 0.05);
+}
+
+.dither-dark {
+  background-color: #111111;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.38) 0.65px, transparent 0.8px),
+    linear-gradient(135deg, #111111 0%, #242424 100%);
+  background-size: 5px 5px, 100% 100%;
+  background-blend-mode: screen, normal;
+}
+
+.pixel-grid {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.09) 0.55px, transparent 0.75px);
+  background-size: 5px 5px;
+}
+
+.mobile-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(17, 17, 17, 0.24) transparent;
+  -webkit-overflow-scrolling: touch;
 }
 
 @keyframes status-pulse {
@@ -116,4 +145,14 @@
   background: rgba(17, 17, 19, 0.28);
   border: 2px solid transparent;
   background-clip: padding-box;
+}
+
+@media (max-width: 767px) {
+  .mobile-table-scroll > table {
+    min-width: max-content;
+  }
+
+  .app-grain {
+    opacity: 0.04;
+  }
 }

@@ -3,14 +3,14 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f0f0ee] disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[9px] text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:translate-y-px',
   {
     variants: {
       variant: {
         default:
-          'bg-zinc-950 text-zinc-50 shadow-[0_1px_2px_rgba(17,17,19,0.18)] hover:bg-zinc-800',
+          'dither-dark text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.18)] hover:brightness-110',
         outline:
-          'border border-zinc-950/10 bg-white/80 text-zinc-900 shadow-[0_1px_1px_rgba(17,17,19,0.03)] hover:bg-white hover:border-zinc-950/16',
+          'border border-zinc-950/10 bg-white/85 text-zinc-900 shadow-[0_1px_1px_rgba(17,17,17,0.03)] hover:bg-white hover:border-zinc-950/16',
         secondary:
           'bg-zinc-950/[0.05] text-zinc-900 hover:bg-zinc-950/[0.08]',
         ghost: 'text-zinc-500 hover:bg-zinc-950/[0.05] hover:text-zinc-950',
