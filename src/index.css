@@ -902,6 +902,14 @@ html[data-theme="dark"] .leaflet-tile-pane {
   input[type="checkbox"] {
     accent-color: var(--accent);
   }
+
+  input[type="date"] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

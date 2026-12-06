@@ -144,7 +144,7 @@ export function PlanningView({
         <CardContent>
           <form
             onSubmit={handleAddPlanning}
-            className="flex min-w-0 flex-col items-end gap-3 sm:flex-row"
+            className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
               Date
