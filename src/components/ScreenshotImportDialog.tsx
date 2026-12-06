@@ -646,8 +646,8 @@ export function ScreenshotImportDialog({
         if (!processing && !saving) onOpenChange(nextOpen);
       }}
     >
-      <DialogContent className="top-[4%] max-h-[92vh] max-w-5xl overflow-y-auto p-0">
-        <Card className="border-0 shadow-none">
+      <DialogContent className="left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] max-h-[calc(100dvh_-_1.5rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-auto max-w-5xl translate-x-0 overflow-y-auto overscroll-contain rounded-2xl p-0 sm:left-[50%] sm:right-auto sm:top-[4%] sm:max-h-[92vh] sm:w-full sm:translate-x-[-50%]">
+        <Card className="min-w-0 border-0 shadow-none">
           <CardHeader className="relative pr-14">
             <DialogTitle asChild>
               <CardTitle>Importer l’historique depuis des images</CardTitle>
@@ -689,12 +689,12 @@ export function ScreenshotImportDialog({
                   setError(null);
                   setMessage(null);
                 }}
-                className="h-10 flex-1 py-2"
+                className="h-10 min-w-0 max-w-full py-2 text-[11px] sm:flex-1"
               />
               <Button
                 onClick={processImages}
                 disabled={files.length === 0 || processing || saving}
-                className="h-10"
+                className="h-10 w-full shrink-0 sm:w-auto"
               >
                 {processing ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -791,7 +791,7 @@ export function ScreenshotImportDialog({
                         </summary>
                         <div className="space-y-3 border-t border-zinc-950/[0.06] p-3">
                           <div className="grid gap-3 sm:grid-cols-3">
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Code course
                               <Input
                                 value={review.fields.code}
@@ -803,7 +803,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Date (jj/mm/aaaa)
                               <Input
                                 placeholder="15/11/2026"
@@ -816,7 +816,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Restaurant
                               <Input
                                 value={review.fields.restaurant}
@@ -830,7 +830,7 @@ export function ScreenshotImportDialog({
                             </label>
                           </div>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Adresse restaurant
                               <Input
                                 value={review.fields.restaurantAddress}
@@ -845,7 +845,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Adresse de livraison
                               <Input
                                 value={review.fields.deliveryAddress}
@@ -862,7 +862,7 @@ export function ScreenshotImportDialog({
                             </label>
                           </div>
                           <div className="grid gap-3 sm:grid-cols-3">
-                            <label className="space-y-1 text-[11px] text-zinc-500">
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Gain (€)
                               <Input
                                 inputMode="decimal"

@@ -416,7 +416,7 @@ html[data-theme="dark"] {
   border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
   border-radius: 999px;
   border-color: var(--line);
-  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
   box-shadow: 0 8px 30px rgb(20 20 18 / 10%);
   backdrop-filter: blur(16px);
 }
@@ -618,7 +618,7 @@ html[data-theme="dark"] {
 }
 
 .app-main {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 768px) {
@@ -898,13 +898,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
 }
 
-@media (max-width: 359px) {
-  .dashboard-kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dashboard-kpis > .revenue-net-card {
-    grid-column: auto;
+@layer base {
+  input[type="checkbox"] {
+    accent-color: var(--accent);
   }
 }
 

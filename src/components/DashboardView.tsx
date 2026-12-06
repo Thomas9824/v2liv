@@ -147,8 +147,8 @@ export function DashboardView({
       {/* Left Main Column */}
       <div className="xl:col-span-8 space-y-5">
         {/* 3 Monochrome KPI Cards */}
-        <div className="dashboard-kpis grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card className="accent-panel revenue-net-card col-span-2 border-transparent sm:col-span-1">
+        <div className="dashboard-kpis grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <Card className="accent-panel revenue-net-card border-transparent">
             <CardContent className="relative z-10 p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-ink)]/70">

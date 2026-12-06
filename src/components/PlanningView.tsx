@@ -144,9 +144,9 @@ export function PlanningView({
         <CardContent>
           <form
             onSubmit={handleAddPlanning}
-            className="flex flex-col items-end gap-3 sm:flex-row"
+            className="flex min-w-0 flex-col items-end gap-3 sm:flex-row"
           >
-            <label className="w-full space-y-1 text-[11px] text-zinc-500">
+            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
               Date
               <Input
                 type="date"
@@ -162,7 +162,7 @@ export function PlanningView({
                 }}
               />
             </label>
-            <label className="w-full space-y-1 text-[11px] text-zinc-500">
+            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
               Type
               <Select
                 value={newType}
@@ -182,7 +182,7 @@ export function PlanningView({
                 </SelectContent>
               </Select>
             </label>
-            <label className="w-full space-y-1 text-[11px] text-zinc-500">
+            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
               Durée (heures)
               <Input
                 type="number"
