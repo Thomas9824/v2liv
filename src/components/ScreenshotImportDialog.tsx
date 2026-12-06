@@ -699,7 +699,7 @@ export function ScreenshotImportDialog({
                 {processing ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
                 ) : (
-                  <GeometricMark icon="image" className="text-[var(--accent-hot)]" />
+                  <GeometricMark icon="image" className="text-[var(--accent-orange)]" />
                 )}
                 Lire {files.length ? `${files.length} image(s)` : 'les images'}
               </Button>

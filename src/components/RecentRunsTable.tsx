@@ -197,7 +197,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                             <GeometricMark
                               icon="map"
                               size="xs"
-                              className="text-[var(--accent-hot)]"
+                              className="text-[var(--accent-orange)]"
                             />
                             {run.deliveryPoints.length}
                           </span>

@@ -99,7 +99,7 @@ export function MapView({
         radius: isSelected ? radius + 3 : radius,
         color: isSelected ? 'var(--ink)' : 'var(--surface-raised)',
         weight: isSelected ? 2.5 : 1.2,
-        fillColor: 'var(--accent-hot)',
+        fillColor: 'var(--accent-orange)',
         fillOpacity: isSelected ? 0.98 : 0.72,
       });
 
@@ -163,8 +163,8 @@ export function MapView({
       <Card className="xl:col-span-8 overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
-              <GeometricMark icon="map" className="text-[var(--accent-hot)]" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]">
+              <GeometricMark icon="map" className="text-[var(--accent-orange)]" />
             </div>
             <div>
               <CardTitle>Carte des points de livraison</CardTitle>

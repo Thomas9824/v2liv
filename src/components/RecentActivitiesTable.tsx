@@ -66,7 +66,7 @@ export function RecentActivitiesTable({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Rechercher resto, code..."
-              className="w-48 rounded-xl border border-slate-200/90 bg-slate-50/60 py-1.5 pl-8 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none focus:border-[#2563EB] focus:bg-white transition-colors"
+              className="w-48 rounded-xl border border-slate-200/90 bg-slate-50/60 py-1.5 pl-8 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-[var(--accent-hot)] focus:bg-white"
             />
           </div>
 
@@ -115,12 +115,12 @@ export function RecentActivitiesTable({
               let badgeDot = 'bg-slate-400';
               let badgeLabel = 'Standard';
               if (ratio >= 2.2) {
-                badgeStyle = 'bg-[#EFF6FF] text-[#1D4ED8]';
-                badgeDot = 'bg-[#1D4ED8]';
+                badgeStyle = 'bg-[var(--accent-pink-soft)] text-[var(--accent-pink-ink)]';
+                badgeDot = 'bg-[var(--accent-pink)]';
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
               } else if (ratio > 0 && ratio < 1.3) {
-                badgeStyle = 'bg-amber-50 text-amber-700';
-                badgeDot = 'bg-amber-500';
+                badgeStyle = 'bg-[var(--accent-yellow-soft)] text-[var(--accent-yellow-ink)]';
+                badgeDot = 'bg-[var(--accent-yellow)]';
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
               } else if (ratio > 0) {
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
@@ -130,7 +130,9 @@ export function RecentActivitiesTable({
                 <tr
                   key={item.id}
                   className={`transition-colors ${
-                    isSelected ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'
+                    isSelected
+                      ? 'bg-[var(--accent-pink-soft)]'
+                      : 'hover:bg-slate-50/70'
                   }`}
                 >
                   <td className="py-3 pr-3">
@@ -138,7 +140,7 @@ export function RecentActivitiesTable({
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelect(item.id)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-[#1D4ED8] focus:ring-[#2563EB]"
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-[var(--accent-hot)] focus:ring-[var(--accent-hot)]"
                     />
                   </td>
                   <td className="py-3 px-2">

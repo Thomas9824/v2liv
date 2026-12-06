@@ -264,11 +264,11 @@ export function DashboardView({
             <div className="space-y-2">
               <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
                 <div
-                  className="bg-[var(--accent-blue)] transition-all"
+                  className="bg-[var(--chart-primary)] transition-all"
                   style={{ width: `${stats.baseSharePct}%` }}
                 />
                 <div
-                  className="bg-[var(--accent-lilac)] transition-all"
+                  className="bg-[var(--chart-secondary)] transition-all"
                   style={{ width: `${100 - stats.baseSharePct}%` }}
                 />
               </div>
