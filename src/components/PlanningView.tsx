@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Clock, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { DeliveryRun, PlanningEntry } from '../types/database';
 import {
   HOURLY_BASE_RATE,
@@ -20,6 +20,14 @@ import {
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface PlanningViewProps {
   planning: PlanningEntry[];
@@ -125,7 +133,10 @@ export function PlanningView({
     <div className="space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle>Ajouter un créneau</CardTitle>
+          <div className="flex items-center gap-2.5">
+            <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
+            <CardTitle>Ajouter un créneau</CardTitle>
+          </div>
           <p className="text-xs text-zinc-500">
             Enregistre la date, le type de journée et le nombre d’heures dans le planning.
           </p>
@@ -153,15 +164,23 @@ export function PlanningView({
             </label>
             <label className="w-full space-y-1 text-[11px] text-zinc-500">
               Type
-              <select
-                aria-label="Type du créneau"
+              <Select
                 value={newType}
-                onChange={(event) => setNewType(event.target.value as 'Semaine' | 'Week-End')}
-                className="flex h-11 w-full rounded-[3px] border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-xs text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] sm:h-8"
+                onValueChange={(value) =>
+                  setNewType(value === 'Week-End' ? 'Week-End' : 'Semaine')
+                }
               >
-                <option value="Semaine">Semaine</option>
-                <option value="Week-End">Week-End</option>
-              </select>
+                <SelectTrigger
+                  aria-label="Type du créneau"
+                  className="h-11 w-full sm:h-8"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Semaine">Semaine</SelectItem>
+                  <SelectItem value="Week-End">Week-End</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             <label className="w-full space-y-1 text-[11px] text-zinc-500">
               Durée (heures)
@@ -193,8 +212,8 @@ export function PlanningView({
       <Card>
         <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="accent-panel flex h-9 w-9 items-center justify-center font-mono text-[10px] font-semibold">
-              03
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
+              <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
             </div>
             <div>
               <CardTitle>Planning & Shifts ({filtered.length})</CardTitle>
@@ -232,7 +251,7 @@ export function PlanningView({
               return (
                 <article
                   key={entry.id}
-                  className="surface-inset rounded-[3px] p-3"
+                  className="surface-inset rounded-lg p-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -328,7 +347,11 @@ export function PlanningView({
                     </TableCell>
                     <TableCell className="text-right text-zinc-600 tabular-nums">
                       <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-zinc-400" />
+                        <GeometricMark
+                          icon="time"
+                          size="xs"
+                          className="text-[var(--muted)]"
+                        />
                         {formatNumber(p.Heure, 2)}h
                       </span>
                     </TableCell>

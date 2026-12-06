@@ -8,7 +8,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      'surface-card overflow-hidden rounded-[3px]',
+      'surface-card overflow-hidden rounded-xl',
       className
     )}
     {...props}

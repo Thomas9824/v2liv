@@ -11,7 +11,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, Gauge, Route, TrendingUp } from 'lucide-react';
 import type {
   DeliveryRun,
   PeriodGranularity,
@@ -28,6 +27,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { Badge } from './ui/badge';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface AnalyticsViewProps {
   runs: DeliveryRun[];
@@ -36,9 +36,9 @@ interface AnalyticsViewProps {
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  Simple: 'var(--accent-strong)',
-  Double: 'var(--ink-soft)',
-  Triple: 'var(--chart-secondary)',
+  Simple: 'var(--chart-secondary)',
+  Double: 'var(--accent-blue)',
+  Triple: 'var(--ink-soft)',
 };
 
 export function AnalyticsView({
@@ -167,7 +167,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Simple la plus rentable</span>
-                  <Award className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="run-simple" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatCurrency(records.bestSimple.gainReal, hideAmounts)}
@@ -188,7 +188,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Double la plus rentable</span>
-                  <Award className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="run-double" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatCurrency(records.bestDouble.gainReal, hideAmounts)}
@@ -209,7 +209,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Triple la plus rentable</span>
-                  <Award className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="run-triple" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatCurrency(records.bestTriple.gainReal, hideAmounts)}
@@ -230,7 +230,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Course la plus longue</span>
-                  <Route className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="map" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatNumber(records.longestRun.distanceReal, 2)} km
@@ -251,7 +251,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Meilleur ratio €/km</span>
-                  <Gauge className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="analytics" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatNumber(records.bestEuroPerKm.euroPerKm, 2)} €/km
@@ -273,7 +273,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Meilleure journée (Net)</span>
-                  <TrendingUp className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="planning" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {formatCurrency(records.bestDayByPay.totalPay, hideAmounts)}
@@ -295,7 +295,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Record Taux Horaire</span>
-                  <TrendingUp className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="analytics" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {hideAmounts
@@ -318,7 +318,7 @@ export function AnalyticsView({
               <CardContent className="p-5">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
                   <span>Journée la plus chargée</span>
-                  <TrendingUp className="h-3.5 w-3.5 text-zinc-300" />
+                  <GeometricMark icon="planning" className="text-[var(--muted)]" />
                 </div>
                 <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
                   {records.busiestDay.ordersCount} commandes
@@ -406,7 +406,7 @@ export function AnalyticsView({
                   />
                   <Bar
                     dataKey="hourlyRate"
-                    fill="var(--accent-strong)"
+                    fill="var(--chart-primary)"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                   />
@@ -451,7 +451,7 @@ export function AnalyticsView({
                       if (!active || !payload || !payload.length) return null;
                       const w = payload[0].payload;
                       return (
-                        <div className="rounded-xl border border-zinc-950/8 bg-white px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
+                        <div className="surface-card rounded-[3px] px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
                           <p className="font-semibold text-zinc-950">
                             {w.dayName}
                           </p>
@@ -471,7 +471,7 @@ export function AnalyticsView({
                   />
                   <Bar
                     dataKey="hourlyRate"
-                    fill="var(--ink-soft)"
+                    fill="var(--chart-secondary)"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={26}
                   />

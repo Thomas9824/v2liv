@@ -39,7 +39,7 @@ export function RevenueFlowChart({
           <CardTitle>Revenus détaillés (Base 7,50 €/h + Courses)</CardTitle>
           <div className="mt-2 flex items-center gap-4 text-[11px] text-zinc-500">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[2px] bg-[var(--accent-strong)]" />
+              <span className="h-2 w-2 rounded-[2px] bg-[var(--chart-primary)]" />
               Base horaire (7,50 €/h)
             </span>
             <span className="flex items-center gap-1.5">
@@ -100,7 +100,7 @@ export function RevenueFlowChart({
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-4">
                           <span className="flex items-center gap-1.5 text-zinc-500">
-                            <span className="h-2 w-2 rounded-[2px] bg-[var(--accent-strong)]" />
+                            <span className="h-2 w-2 rounded-[2px] bg-[var(--chart-primary)]" />
                             Fixe ({formatNumber(row.hoursWorked, 1)}h)
                           </span>
                           <span className="font-medium text-zinc-900 tabular-nums">
@@ -138,7 +138,7 @@ export function RevenueFlowChart({
               <Bar
                 dataKey="basePay"
                 stackId="pay"
-                fill="var(--accent-strong)"
+                fill="var(--chart-primary)"
                 radius={[0, 0, 0, 0]}
                 maxBarSize={28}
               />

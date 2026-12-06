@@ -13,14 +13,14 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-8 items-center justify-between gap-2 rounded-[3px] border border-[var(--line)] bg-[var(--surface-raised)] px-2.5 py-1 text-xs font-medium tracking-tight text-[var(--ink)] hover:bg-[var(--surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+      'flex h-9 items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 py-1 text-xs font-medium tracking-tight text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-hot)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
       className
     )}
     {...props}
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+      <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -35,8 +35,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        'relative z-50 min-w-[8rem] overflow-hidden rounded-[3px] border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[0_12px_32px_rgba(17,17,19,0.12)]',
-        position === 'popper' && 'translate-y-1',
+        'menu-surface select-menu relative z-50 min-w-[8rem] overflow-hidden',
         className
       )}
       {...props}
@@ -54,14 +53,14 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center rounded-[2px] py-1.5 pl-7 pr-2 text-xs outline-none focus:bg-[var(--surface-muted)] focus:text-[var(--ink)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex min-h-9 w-full cursor-pointer select-none items-center rounded-lg py-1.5 pl-8 pr-2 text-xs outline-none data-[highlighted]:bg-[var(--accent-hot-soft)] data-[highlighted]:text-[var(--ink)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className
     )}
     {...props}
   >
     <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check className="h-3.5 w-3.5 text-zinc-900" />
+        <Check className="h-3.5 w-3.5 text-[var(--accent-hot)]" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

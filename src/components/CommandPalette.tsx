@@ -1,16 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  BarChart3,
-  CalendarClock,
-  LayoutDashboard,
-  MapPin,
-  Search,
-  Store,
-} from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { DeliveryRun, NavTab } from '../types/database';
 import { formatCurrency } from '../lib/analytics';
 import { Dialog, DialogContent } from './ui/dialog';
 import { Badge } from './ui/badge';
+import { GeometricMark, type GeometricMarkIcon } from './ui/geometric-mark';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -31,12 +25,12 @@ export function CommandPalette({
     if (!open) setQuery('');
   }, [open]);
 
-  const navItems: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'dashboard', label: 'Vue générale', icon: LayoutDashboard },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'planning', label: 'Planning', icon: CalendarClock },
-    { id: 'restaurants', label: 'Restaurants', icon: Store },
-    { id: 'map', label: 'Carte', icon: MapPin },
+  const navItems: { id: NavTab; label: string; icon: GeometricMarkIcon }[] = [
+    { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
+    { id: 'analytics', label: 'Analytics', icon: 'analytics' },
+    { id: 'planning', label: 'Planning', icon: 'planning' },
+    { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
+    { id: 'map', label: 'Carte', icon: 'map' },
   ];
 
   const matchingRuns = useMemo(() => {
@@ -74,7 +68,6 @@ export function CommandPalette({
           {navItems
             .filter((n) => n.label.toLowerCase().includes(query.toLowerCase()))
             .map((item) => {
-              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
@@ -82,9 +75,12 @@ export function CommandPalette({
                     onSelectTab(item.id);
                     onClose();
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-950/[0.05] hover:text-zinc-950 transition-colors cursor-pointer"
+                  className="group flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 transition-colors hover:bg-[var(--accent-hot-soft)] hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-hot)] group-focus-visible:text-zinc-950 cursor-pointer"
                 >
-                  <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                  <GeometricMark
+                    icon={item.icon}
+                    className="text-zinc-400 transition-colors group-hover:text-[var(--accent-hot)] group-focus-visible:text-[var(--accent-hot)]"
+                  />
                   {item.label}
                 </button>
               );
@@ -98,7 +94,7 @@ export function CommandPalette({
               {matchingRuns.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between rounded-md px-3 py-2 text-xs hover:bg-zinc-50"
+                  className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
                 >
                   <div className="min-w-0 pr-3">
                     <p className="font-medium text-zinc-900 truncate">

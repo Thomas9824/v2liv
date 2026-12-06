@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MapPin, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { DeliveryRun } from '../types/database';
 import { formatCurrency, formatNumber } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -21,6 +21,7 @@ import {
 } from './ui/table';
 import { Badge } from './ui/badge';
 import { Checkbox } from './ui/checkbox';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface RecentRunsTableProps {
   runs: DeliveryRun[];
@@ -193,7 +194,11 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                         <span>{run.codes.join(' · ')}</span>
                         {run.deliveryPoints.length > 0 && (
                           <span className="inline-flex items-center gap-0.5 text-zinc-500">
-                            · <MapPin className="h-2.5 w-2.5" />
+                            <GeometricMark
+                              icon="map"
+                              size="xs"
+                              className="text-[var(--accent-hot)]"
+                            />
                             {run.deliveryPoints.length}
                           </span>
                         )}

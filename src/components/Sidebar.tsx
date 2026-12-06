@@ -1,14 +1,41 @@
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  Search,
+} from 'lucide-react';
 import type { NavTab } from '../types/database';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
+import { GeometricMark, type GeometricMarkIcon } from './ui/geometric-mark';
 
-const NAV_ITEMS: { id: NavTab; label: string; shortLabel: string }[] = [
-  { id: 'dashboard', label: 'Vue générale', shortLabel: 'Accueil' },
-  { id: 'analytics', label: 'Analytics', shortLabel: 'Données' },
-  { id: 'planning', label: 'Planning', shortLabel: 'Planning' },
-  { id: 'restaurants', label: 'Restaurants', shortLabel: 'Adresses' },
-  { id: 'map', label: 'Carte', shortLabel: 'Carte' },
+const NAV_ITEMS: { id: NavTab; label: string; icon: GeometricMarkIcon }[] = [
+  { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
+  { id: 'analytics', label: 'Analytics', icon: 'analytics' },
+  { id: 'planning', label: 'Planning', icon: 'planning' },
+  { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
+  { id: 'map', label: 'Carte', icon: 'map' },
+];
+
+const MOBILE_PRIMARY_ITEMS: {
+  id: NavTab;
+  label: string;
+  icon: GeometricMarkIcon;
+}[] = [
+  { id: 'dashboard', label: 'Accueil', icon: 'dashboard' },
+  { id: 'analytics', label: 'Analyse', icon: 'analytics' },
+  { id: 'planning', label: 'Planning', icon: 'planning' },
+  { id: 'map', label: 'Carte', icon: 'map' },
+];
+
+const MOBILE_MORE_ITEMS: {
+  id: Extract<NavTab, 'restaurants' | 'settings'>;
+  label: string;
+  icon: GeometricMarkIcon;
+}[] = [
+  { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
+  { id: 'settings', label: 'Paramètres', icon: 'settings' },
 ];
 
 interface SidebarProps {
@@ -32,6 +59,32 @@ export function Sidebar({
   ordersCount,
   planningCount,
 }: SidebarProps) {
+  const mobileMoreRef = useRef<HTMLDetailsElement | null>(null);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !mobileMoreRef.current?.contains(event.target)
+      ) {
+        setMobileMoreOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMoreOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileMoreOpen]);
+
   return (
     <>
       <aside
@@ -65,7 +118,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="mx-4 mt-6 flex h-9 items-center gap-2 border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-left text-xs text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+            className="mx-4 mt-6 flex h-9 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-left text-xs text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
             aria-label="Rechercher dans V2Liv"
           >
             <Search size={14} strokeWidth={1.7} aria-hidden="true" />
@@ -79,24 +132,33 @@ export function Sidebar({
         <div className={cn('px-4 pt-8', collapsed && 'px-2 pt-6')}>
           {!collapsed && <p className="eyebrow mb-3 px-2">Espace de travail</p>}
           <nav className="space-y-1" aria-label="Navigation principale">
-            {NAV_ITEMS.map((item, index) => {
+            {NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
                   type="button"
                   key={item.id}
-                  onClick={() => onSelectTab(item.id)}
+                  onClick={(event) => {
+                    onSelectTab(item.id);
+                    setMobileMoreOpen(false);
+                    event.currentTarget
+                      .closest('nav')
+                      ?.querySelector('details.mobile-more')
+                      ?.removeAttribute('open');
+                  }}
                   aria-current={active ? 'page' : undefined}
                   aria-label={collapsed ? item.label : undefined}
                   title={collapsed ? item.label : undefined}
                   className={cn(
-                    'nav-item flex h-10 w-full items-center gap-3 px-2.5 text-left text-xs font-medium transition-colors',
+                    'desktop-nav-item nav-item flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-xs font-medium transition-colors',
                     collapsed && 'justify-center px-0'
                   )}
                 >
-                  <span className="nav-index w-4 shrink-0 text-center">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
+                  <GeometricMark
+                    icon={item.icon}
+                    size="md"
+                    className="nav-icon shrink-0 text-[var(--muted)]"
+                  />
                   {!collapsed && (
                     <>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -141,11 +203,15 @@ export function Sidebar({
             aria-label={collapsed ? 'Paramètres' : undefined}
             title={collapsed ? 'Paramètres' : undefined}
             className={cn(
-              'nav-item flex h-10 w-full items-center gap-3 px-2.5 text-left text-xs font-medium transition-colors',
+              'desktop-nav-item nav-item flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-xs font-medium transition-colors',
               collapsed && 'justify-center px-0'
             )}
           >
-            <span className="nav-index w-4 shrink-0 text-center">06</span>
+            <GeometricMark
+              icon="settings"
+              size="md"
+              className="nav-icon shrink-0 text-[var(--muted)]"
+            />
             {!collapsed && <span>Paramètres</span>}
           </button>
 
@@ -179,8 +245,11 @@ export function Sidebar({
         </div>
       </aside>
 
-      <nav className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:hidden" aria-label="Navigation mobile">
-        {NAV_ITEMS.map((item, index) => {
+      <nav
+        className="mobile-dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 md:hidden"
+        aria-label="Navigation mobile"
+      >
+        {MOBILE_PRIMARY_ITEMS.map((item) => {
           const active = activeTab === item.id;
           return (
             <button
@@ -189,29 +258,63 @@ export function Sidebar({
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'nav-item flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 text-center transition-colors',
+                'mobile-dock-item nav-item flex min-h-[48px] min-w-[48px] flex-col items-center justify-center gap-1 px-1 text-center',
                 active && 'font-semibold'
               )}
             >
-              <span className="nav-index text-[9px]">{String(index + 1).padStart(2, '0')}</span>
-              <span className="max-w-full truncate text-[9px] leading-tight">
-                {item.shortLabel}
-              </span>
+              <GeometricMark icon={item.icon} size="md" className="text-[var(--muted)]" />
+              <span className="max-w-full truncate text-[11px] leading-tight">{item.label}</span>
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={() => onSelectTab('settings')}
-          aria-current={activeTab === 'settings' ? 'page' : undefined}
-          className={cn(
-            'nav-item flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 text-center transition-colors',
-            activeTab === 'settings' && 'font-semibold'
-          )}
+        <details
+          ref={mobileMoreRef}
+          open={mobileMoreOpen}
+          onToggle={(event) => setMobileMoreOpen(event.currentTarget.open)}
+          className="mobile-more relative flex min-w-0 justify-center"
         >
-          <span className="nav-index text-[9px]">06</span>
-          <span className="max-w-full truncate text-[9px] leading-tight">Réglages</span>
-        </button>
+          <summary
+            aria-current={
+              activeTab === 'restaurants' || activeTab === 'settings'
+                ? 'page'
+                : undefined
+            }
+            aria-expanded={mobileMoreOpen}
+            aria-controls="mobile-more-menu"
+            className="mobile-dock-item nav-item flex min-h-[48px] min-w-[48px] cursor-pointer flex-col items-center justify-center gap-1 px-1 text-center"
+          >
+            <MoreHorizontal size={18} strokeWidth={1.7} aria-hidden="true" />
+            <span className="text-[11px] leading-tight">Plus</span>
+          </summary>
+          <div
+            id="mobile-more-menu"
+            className="menu-surface mobile-more-panel absolute bottom-full right-0 mb-2 w-52 p-1.5"
+          >
+            <p className="eyebrow px-2.5 py-2">Autres sections</p>
+            {MOBILE_MORE_ITEMS.map((item) => {
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  onClick={(event) => {
+                    onSelectTab(item.id);
+                    setMobileMoreOpen(false);
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                  }}
+                  className="mobile-more-link flex min-h-11 w-full items-center gap-3 px-2.5 text-left text-xs"
+                >
+                  <GeometricMark
+                    icon={item.icon}
+                    size="sm"
+                    className="text-[var(--muted)]"
+                  />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </details>
       </nav>
     </>
   );

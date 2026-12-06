@@ -143,13 +143,13 @@ export function DashboardView({
   }, [runs, realized, monthlySummaries]);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+    <div className="dashboard-layout grid grid-cols-1 gap-4 xl:grid-cols-12 xl:gap-5">
       {/* Left Main Column */}
       <div className="xl:col-span-8 space-y-5">
         {/* 3 Monochrome KPI Cards */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card className="accent-panel col-span-2 border-transparent sm:col-span-1">
-            <CardContent className="p-4 sm:p-5">
+        <div className="dashboard-kpis grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <Card className="accent-panel revenue-net-card col-span-2 border-transparent sm:col-span-1">
+            <CardContent className="relative z-10 p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-ink)]/70">
                   Revenu Net Total
@@ -264,11 +264,11 @@ export function DashboardView({
             <div className="space-y-2">
               <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
                 <div
-                  className="bg-zinc-950 transition-all"
+                  className="bg-[var(--accent-blue)] transition-all"
                   style={{ width: `${stats.baseSharePct}%` }}
                 />
                 <div
-                  className="bg-zinc-300 transition-all"
+                  className="bg-[var(--accent-lilac)] transition-all"
                   style={{ width: `${100 - stats.baseSharePct}%` }}
                 />
               </div>

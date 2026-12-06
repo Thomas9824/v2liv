@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, FileImage, LoaderCircle, Upload, X } from 'lucide-react';
+import { LoaderCircle, Upload, X } from 'lucide-react';
 import type { Livraison } from '../types/database';
 import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import {
@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from './ui/dialog';
 import { Input } from './ui/input';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface ScreenshotImportDialogProps {
   open: boolean;
@@ -698,7 +699,7 @@ export function ScreenshotImportDialog({
                 {processing ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
                 ) : (
-                  <FileImage className="h-4 w-4" />
+                  <GeometricMark icon="image" className="text-[var(--accent-hot)]" />
                 )}
                 Lire {files.length ? `${files.length} image(s)` : 'les images'}
               </Button>
@@ -713,13 +714,17 @@ export function ScreenshotImportDialog({
 
             {error && (
               <div role="alert" className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-800">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <GeometricMark
+                  shape="circle"
+                  size="md"
+                  className="mt-0.5 shrink-0"
+                />
                 <span>{error}</span>
               </div>
             )}
             {message && (
               <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
-                <Check className="h-4 w-4 shrink-0" />
+                <GeometricMark shape="pixel" size="md" className="shrink-0" />
                 <span>{message}</span>
               </div>
             )}
@@ -748,9 +753,9 @@ export function ScreenshotImportDialog({
                     return (
                       <details
                         key={review.id}
-                        className="rounded-xl border border-zinc-950/[0.08] bg-white"
+                        className="menu-accordion rounded-xl border border-zinc-950/[0.08] bg-white"
                       >
-                        <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                        <summary className="menu-accordion-trigger flex cursor-pointer list-none items-center gap-3 p-3">
                           <input
                             type="checkbox"
                             aria-label={`Sélectionner ${review.fields.code}`}

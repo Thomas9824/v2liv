@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Calendar, ChevronRight } from 'lucide-react';
 import type {
   DeliveryRun,
   PeriodGranularity,
@@ -26,6 +25,7 @@ import {
 } from './ui/table';
 import { Badge } from './ui/badge';
 import { Dialog, DialogContent } from './ui/dialog';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface PeriodBreakdownTableProps {
   summaries: PeriodSummary[];
@@ -163,7 +163,6 @@ export function PeriodBreakdownTable({
                         <span className="font-medium text-zinc-950">
                           {p.subLabel}
                         </span>
-                        <ChevronRight className="h-3 w-3 text-zinc-300" />
                       </div>
                     </TableCell>
                     <TableCell className="text-right text-zinc-600 tabular-nums">
@@ -210,7 +209,7 @@ export function PeriodBreakdownTable({
             <>
               <div className="border-b border-zinc-100 px-5 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Calendar className="h-4 w-4 text-zinc-500" />
+                  <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-950">
                       {selectedPeriod.subLabel}

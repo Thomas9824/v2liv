@@ -11,7 +11,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex h-8 items-center justify-center rounded-[3px] bg-[var(--surface-muted)] p-0.5 text-[var(--muted)] ring-1 ring-[var(--line)]',
+      'segmented-tabs inline-flex h-9 items-center justify-center rounded-full bg-[var(--surface-muted)] p-0.5 text-[var(--muted)] ring-1 ring-[var(--line)]',
       className
     )}
     {...props}
@@ -26,7 +26,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap rounded-[2px] px-2.5 py-1 text-[11px] font-medium tracking-tight transition-all duration-150 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-[var(--surface)] data-[state=active]:text-[var(--ink)] data-[state=active]:shadow-[0_1px_2px_rgba(17,17,19,0.06)] cursor-pointer',
+      'segmented-trigger inline-flex items-center justify-center whitespace-nowrap rounded-full border border-transparent px-3 py-1.5 text-[11px] font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-hot)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-[var(--surface-raised)] data-[state=active]:text-[var(--ink)] data-[state=active]:shadow-[0_1px_2px_rgba(17,17,19,0.06)] cursor-pointer',
       className
     )}
     {...props}

@@ -7,6 +7,7 @@ import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface MapViewProps {
   livraisons: Livraison[];
@@ -96,10 +97,10 @@ export function MapView({
 
       const marker = L.circleMarker([pt.lat, pt.lng], {
         radius: isSelected ? radius + 3 : radius,
-        color: isSelected ? 'var(--accent-strong)' : 'var(--surface)',
+        color: isSelected ? 'var(--ink)' : 'var(--surface-raised)',
         weight: isSelected ? 2.5 : 1.2,
-        fillColor: 'var(--accent-strong)',
-        fillOpacity: isSelected ? 0.95 : 0.75,
+        fillColor: 'var(--accent-hot)',
+        fillOpacity: isSelected ? 0.98 : 0.72,
       });
 
       const restosPreview = pt.restaurants.slice(0, 3).join(', ');
@@ -107,7 +108,7 @@ export function MapView({
         pt.restaurants.length > 3 ? ` +${pt.restaurants.length - 3}` : '';
 
       const popup = document.createElement('div');
-      popup.style.fontFamily = 'Geist, Inter, sans-serif';
+      popup.style.fontFamily = 'var(--font-sans)';
       popup.style.fontSize = '12px';
       popup.style.lineHeight = '1.45';
       popup.style.minWidth = '190px';
@@ -162,8 +163,8 @@ export function MapView({
       <Card className="xl:col-span-8 overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="accent-panel flex h-8 w-8 items-center justify-center font-mono text-[9px] font-semibold">
-              05
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
+              <GeometricMark icon="map" className="text-[var(--accent-hot)]" />
             </div>
             <div>
               <CardTitle>Carte des points de livraison</CardTitle>
@@ -182,7 +183,7 @@ export function MapView({
         <CardContent className="p-0">
           <div
             ref={mapContainerRef}
-            className="z-0 h-[360px] w-full border-t border-zinc-950/[0.05] sm:h-[540px] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0"
+            className="z-0 h-[360px] w-full border-t border-[var(--line)] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0 sm:h-[540px]"
           />
         </CardContent>
       </Card>
@@ -207,17 +208,16 @@ export function MapView({
           </div>
         </CardHeader>
 
-        <CardContent className="flex-1 overflow-y-auto p-0 border-t border-zinc-950/[0.05]">
-          <div className="divide-y divide-zinc-950/[0.05]">
+        <CardContent className="flex-1 overflow-y-auto border-t border-[var(--line)] p-0">
+          <div className="divide-y divide-[var(--line)]">
             {filteredPoints.slice(0, 120).map((pt) => {
               const active = selectedAddress === pt.address;
               return (
                 <button
                   key={pt.address}
                   onClick={() => focusPoint(pt)}
-                  className={`w-full px-4 py-2.5 text-left transition-colors cursor-pointer ${
-                    active ? 'bg-zinc-950/[0.05]' : 'hover:bg-zinc-950/[0.025]'
-                  }`}
+                  data-active={active ? 'true' : undefined}
+                  className="map-address-row w-full cursor-pointer px-4 py-2.5 text-left"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-medium text-zinc-900 line-clamp-1">
@@ -238,6 +238,11 @@ export function MapView({
                 </button>
               );
             })}
+            {filteredPoints.length === 0 && (
+              <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">
+                Aucune adresse ne correspond à cette recherche.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

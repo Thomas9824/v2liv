@@ -1,7 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Filter, Search, Utensils } from 'lucide-react';
+import { Filter, Search } from 'lucide-react';
 import type { Livraison } from '../types/database';
 import { formatCurrency, formatNumber } from '../lib/analytics';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface RecentActivitiesTableProps {
   livraisons: Livraison[];
@@ -64,16 +72,20 @@ export function RecentActivitiesTable({
 
           <div className="relative flex items-center">
             <Filter className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="appearance-none rounded-xl border border-slate-200/90 bg-white py-1.5 pl-8 pr-7 text-xs font-medium text-slate-700 outline-none hover:bg-slate-50 focus:border-[#2563EB]"
-            >
-              <option value="ALL">Tous types</option>
-              <option value="Simple">Simple</option>
-              <option value="Double">Double</option>
-              <option value="Triple">Triple</option>
-            </select>
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger
+                aria-label="Filtrer par type"
+                className="w-36 pl-8"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tous types</SelectItem>
+                <SelectItem value="Simple">Simple</SelectItem>
+                <SelectItem value="Double">Double</SelectItem>
+                <SelectItem value="Triple">Triple</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>
@@ -131,8 +143,8 @@ export function RecentActivitiesTable({
                   </td>
                   <td className="py-3 px-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#1D4ED8]">
-                        <Utensils className="h-3.5 w-3.5" />
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
+                        <GeometricMark icon="restaurants" size="sm" />
                       </div>
                       <div className="min-w-0">
                         <p className="font-medium text-slate-900 truncate max-w-[180px]">

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronRight,
   Download,
   Moon,
+  MoreHorizontal,
   RefreshCw,
   Search,
   Sun,
@@ -38,6 +38,7 @@ import { ScreenshotImportDialog } from './components/ScreenshotImportDialog';
 import { AuthScreen } from './components/AuthScreen';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
+import { GeometricMark, type GeometricMarkIcon } from './components/ui/geometric-mark';
 
 type ThemePreference = 'light' | 'dark';
 
@@ -61,12 +62,22 @@ const TAB_DESCRIPTIONS: Record<NavTab, string> = {
   settings: 'Confidentialité et constantes de calcul.',
 };
 
+const TAB_ICONS: Record<NavTab, GeometricMarkIcon> = {
+  dashboard: 'dashboard',
+  analytics: 'analytics',
+  planning: 'planning',
+  restaurants: 'restaurants',
+  map: 'map',
+  settings: 'settings',
+};
+
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>(() => {
     try {
@@ -86,6 +97,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const dataRequestId = useRef(0);
+  const mobileActionsRef = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -95,6 +107,29 @@ export function App() {
       console.error('Impossible d’enregistrer la préférence de thème.', error);
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (!mobileActionsOpen) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !mobileActionsRef.current?.contains(event.target)
+      ) {
+        setMobileActionsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileActionsOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileActionsOpen]);
 
   useEffect(() => {
     let active = true;
@@ -289,14 +324,10 @@ export function App() {
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="app-topbar sticky top-0 z-20 flex h-14 items-center justify-between border-b px-3 sm:px-8">
-          <div className="flex min-w-0 items-center gap-2 text-[11px] tracking-tight">
-            <span className="brand-wordmark shrink-0 sm:hidden">
-              V2LIV
-            </span>
-            <span className="eyebrow hidden sm:inline">V2LIV</span>
-            <ChevronRight className="hidden h-3 w-3 text-[var(--muted)] sm:inline" strokeWidth={1.5} />
-            <span className="truncate font-medium text-[var(--ink)]">
-              {TAB_TITLES[activeTab]}
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="brand-wordmark shrink-0 sm:hidden">V2LIV</span>
+            <span className="hidden eyebrow sm:inline">
+              Espace de travail
             </span>
           </div>
 
@@ -307,7 +338,7 @@ export function App() {
               onClick={() => setSearchOpen(true)}
               title="Rechercher"
               aria-label="Rechercher"
-              className="h-10 w-10 md:hidden"
+              className="h-11 w-11 rounded-lg md:hidden"
             >
               <Search size={15} strokeWidth={1.7} />
             </Button>
@@ -318,7 +349,7 @@ export function App() {
               disabled={loading}
               title="Actualiser"
               aria-label="Actualiser les données"
-              className="h-10 w-10 md:h-8 md:w-8"
+              className="hidden h-8 w-8 md:inline-flex"
             >
               <RefreshCw size={15} strokeWidth={1.7} className={loading ? 'animate-spin' : ''} />
             </Button>
@@ -328,7 +359,7 @@ export function App() {
               onClick={() => setImportOpen(true)}
               title="Importer les courses depuis des captures d’écran"
               aria-label="Importer les courses depuis des images"
-              className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+              className="h-11 w-11 rounded-lg px-0 sm:h-8 sm:w-auto sm:rounded-full sm:px-3"
             >
               <Upload size={15} strokeWidth={1.7} />
               <span className="hidden sm:inline">Importer images</span>
@@ -338,18 +369,70 @@ export function App() {
               disabled={livraisons.length === 0}
               title="Exporter les livraisons en CSV"
               aria-label="Exporter les livraisons en CSV"
-              className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
+              className="hidden h-8 px-3 md:inline-flex"
             >
               <Download size={15} strokeWidth={1.7} />
-              <span className="hidden sm:inline">Exporter CSV</span>
+              <span>Exporter CSV</span>
             </Button>
+            <details
+              ref={mobileActionsRef}
+              open={mobileActionsOpen}
+              onToggle={(event) => setMobileActionsOpen(event.currentTarget.open)}
+              className="mobile-actions relative md:hidden"
+            >
+              <summary
+                className="nav-item flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)]"
+                aria-label="Autres actions"
+                title="Autres actions"
+                aria-expanded={mobileActionsOpen}
+                aria-controls="mobile-actions-menu"
+              >
+                <MoreHorizontal size={17} strokeWidth={1.7} aria-hidden="true" />
+              </summary>
+              <div
+                id="mobile-actions-menu"
+                className="menu-surface mobile-actions-panel absolute right-0 top-full z-30 mt-2 w-48 p-1.5"
+              >
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={(event) => {
+                    void loadData();
+                    setMobileActionsOpen(false);
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-xs text-[var(--ink)] transition-colors hover:bg-[var(--accent-hot-soft)] disabled:opacity-50"
+                >
+                  <RefreshCw size={15} strokeWidth={1.7} aria-hidden="true" />
+                  Actualiser
+                </button>
+                <button
+                  type="button"
+                  disabled={livraisons.length === 0}
+                  onClick={(event) => {
+                    exportLivraisonsCSV(livraisons);
+                    setMobileActionsOpen(false);
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-xs text-[var(--ink)] transition-colors hover:bg-[var(--accent-hot-soft)] disabled:opacity-50"
+                >
+                  <Download size={15} strokeWidth={1.7} aria-hidden="true" />
+                  Exporter CSV
+                </button>
+              </div>
+            </details>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-x-hidden px-3 pb-28 pt-4 sm:px-8 sm:py-7 md:pb-7">
+        <main className="app-main mx-auto w-full max-w-[1440px] flex-1 overflow-x-hidden px-3 pt-5 sm:px-8 sm:py-7">
           <div className="mb-4 sm:mb-7">
             <p className="eyebrow mb-2 hidden sm:block">Tableau de bord / {activeTab}</p>
-            <h1 className="text-2xl font-medium tracking-[-0.05em] text-[var(--ink)] sm:text-3xl">
+            <h1 className="flex items-center gap-2.5 text-2xl font-medium tracking-[-0.05em] text-[var(--ink)] sm:text-3xl">
+              <GeometricMark
+                icon={TAB_ICONS[activeTab]}
+                size="md"
+                className="text-[var(--accent-hot)]"
+              />
               {TAB_TITLES[activeTab]}
             </h1>
             <p className="mt-1.5 max-w-2xl text-xs tracking-tight text-[var(--muted)] sm:text-[13px]">

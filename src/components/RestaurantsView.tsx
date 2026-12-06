@@ -26,6 +26,7 @@ import {
   TableRow,
 } from './ui/table';
 import { Badge } from './ui/badge';
+import { GeometricMark } from './ui/geometric-mark';
 
 interface RestaurantsViewProps {
   livraisons: Livraison[];
@@ -77,8 +78,12 @@ export function RestaurantsView({
     <Card>
       <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="accent-panel flex h-9 w-9 items-center justify-center font-mono text-[10px] font-semibold">
-            04
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)]">
+            <GeometricMark
+              icon="restaurants"
+              size="md"
+              className="text-[var(--accent-hot)]"
+            />
           </div>
           <div>
             <CardTitle>
