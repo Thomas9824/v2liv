@@ -2,17 +2,25 @@ import { createClient } from '@supabase/supabase-js';
 import type { GeocodeCache, Livraison, PlanningEntry } from '../types/database';
 
 const isDev = import.meta.env.DEV;
+const projectUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+if (!projectUrl || !supabaseKey) {
+  throw new Error(
+    'Configurez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY avant de démarrer V2Liv.'
+  );
+}
+
 const supabaseUrl = isDev
   ? `${window.location.origin}/supabase-proxy`
-  : (import.meta.env.VITE_SUPABASE_URL as string);
-
-const supabaseKey =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || 'proxy-anon-key';
+  : projectUrl;
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
-    persistSession: false,
-    autoRefreshToken: false,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    flowType: 'pkce',
   },
 });
 

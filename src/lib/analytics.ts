@@ -649,6 +649,11 @@ export function aggregateRestaurants(
 
 export function exportLivraisonsCSV(livraisons: Livraison[]) {
   const valid = livraisons.filter(isValidLivraison);
+  const csvText = (value: string | null) => {
+    const text = value ?? '';
+    const safeText = /^[\t\r\n ]*[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
   const headers = [
     'id',
     'Date',
@@ -664,15 +669,15 @@ export function exportLivraisonsCSV(livraisons: Livraison[]) {
   const rows = valid.map((l) =>
     [
       l.id,
-      l.Date,
-      l['Code Course'] ?? '',
-      `"${(l.Restaurant ?? '').replace(/"/g, '""')}"`,
-      l.Type ?? '',
+      csvText(l.Date),
+      csvText(l['Code Course']),
+      csvText(l.Restaurant),
+      csvText(l.Type),
       l['Gain réel (€)'] ?? '',
       l['Distance réelle (km)'] ?? '',
       l['Gain affiché (€)'] ?? '',
       l['Distance affichée (km)'] ?? '',
-      `"${(l['Adresse livraison'] ?? '').replace(/"/g, '""')}"`,
+      csvText(l['Adresse livraison']),
     ].join(',')
   );
   const csv = [headers.join(','), ...rows].join('\n');

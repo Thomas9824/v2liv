@@ -98,7 +98,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
           return (
             <article
               key={run.id}
-              className="pixel-grid rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3"
+              className="surface-inset rounded-[3px] p-3"
             >
               <div className="flex items-start gap-2.5">
                 <Checkbox

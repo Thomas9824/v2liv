@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronRight,
+  Download,
+  Moon,
+  RefreshCw,
+  Search,
+  Sun,
+  Upload,
+} from 'lucide-react';
+import type { Session } from '@supabase/supabase-js';
 import type {
   GeocodeCache,
   Livraison,
@@ -12,6 +21,7 @@ import {
   fetchAllLivraisons,
   fetchAllPlanning,
   insertPlanning,
+  supabase,
 } from './lib/supabase';
 import {
   buildJoinedRuns,
@@ -25,9 +35,13 @@ import { RestaurantsView } from './components/RestaurantsView';
 import { MapView } from './components/MapView';
 import { CommandPalette } from './components/CommandPalette';
 import { ScreenshotImportDialog } from './components/ScreenshotImportDialog';
+import { AuthScreen } from './components/AuthScreen';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
-import { PixelGlyph } from './components/ui/pixel-glyph';
+
+type ThemePreference = 'light' | 'dark';
+
+const THEME_STORAGE_KEY = 'v2liv-theme';
 
 const TAB_TITLES: Record<NavTab, string> = {
   dashboard: 'Vue générale',
@@ -54,14 +68,70 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
+  const [theme, setTheme] = useState<ThemePreference>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+    } catch (error) {
+      console.error('Impossible de lire la préférence de thème.', error);
+      return 'light';
+    }
+  });
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [livraisons, setLivraisons] = useState<Livraison[]>([]);
   const [planning, setPlanning] = useState<PlanningEntry[]>([]);
   const [geocodeCache, setGeocodeCache] = useState<GeocodeCache[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const dataRequestId = useRef(0);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (error) {
+      console.error('Impossible d’enregistrer la préférence de thème.', error);
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthError(null);
+    });
+
+    void supabase.auth
+      .getSession()
+      .then(({ data, error: sessionError }) => {
+        if (!active) return;
+        if (sessionError) setAuthError(sessionError.message);
+        setSession(data.session);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setAuthError(
+          caught instanceof Error
+            ? caught.message
+            : 'Impossible de vérifier la session.'
+        );
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
+    const requestId = ++dataRequestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -70,10 +140,12 @@ export function App() {
         fetchAllPlanning(),
         fetchAllGeocodeCache(),
       ]);
+      if (requestId !== dataRequestId.current) return;
       setLivraisons(livData);
       setPlanning(planData);
       setGeocodeCache(geoData);
     } catch (err) {
+      if (requestId !== dataRequestId.current) return;
       const msg =
         err instanceof Error
           ? err.message
@@ -82,13 +154,46 @@ export function App() {
             : 'Impossible de charger les données Supabase.';
       setError(msg);
     } finally {
-      setLoading(false);
+      if (requestId === dataRequestId.current) setLoading(false);
     }
   }, []);
 
+  const authenticatedUserId = session?.user.id;
+  const hasOwnerAccess =
+    session?.user.app_metadata?.v2liv_role === 'owner';
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (authLoading) return;
+    if (!authenticatedUserId || !hasOwnerAccess) {
+      dataRequestId.current += 1;
+      setLivraisons([]);
+      setPlanning([]);
+      setGeocodeCache([]);
+      setError(null);
+      setImportOpen(false);
+      setSearchOpen(false);
+      setActiveTab('dashboard');
+      setLoading(false);
+      return;
+    }
+    void loadData();
+  }, [authLoading, authenticatedUserId, hasOwnerAccess, loadData]);
+
+  const handleSignOut = async () => {
+    setError(null);
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        setError(`Déconnexion impossible : ${signOutError.message}`);
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? `Déconnexion impossible : ${caught.message}`
+          : 'Déconnexion impossible.'
+      );
+    }
+  };
 
   const handleAddPlanning = useCallback(
     async (entry: Omit<PlanningEntry, 'id'>) => {
@@ -121,6 +226,53 @@ export function App() {
     [runs]
   );
 
+  if (authLoading) {
+    return (
+      <main className="app-shell relative flex min-h-[100svh] items-center justify-center px-4">
+        <div className="app-grain" aria-hidden="true" />
+        <Card className="relative z-10 w-full max-w-sm">
+          <CardContent className="flex items-center gap-3 p-5 text-sm text-zinc-600">
+            <span className="brand-wordmark">V2LIV</span>
+            Vérification de la session…
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  if (!session) return <AuthScreen initialError={authError} />;
+
+  if (!hasOwnerAccess) {
+    return (
+      <main className="app-shell relative flex min-h-[100svh] items-center justify-center overflow-hidden px-4 py-8">
+        <div className="app-grain" aria-hidden="true" />
+        <Card className="relative z-10 w-full max-w-sm">
+          <CardHeader className="items-center text-center">
+            <div className="accent-panel flex h-10 w-10 items-center justify-center font-mono text-xs font-bold">
+              06
+            </div>
+            <CardTitle className="mt-3">Accès non autorisé</CardTitle>
+            <p className="mt-1 text-xs text-zinc-500">
+              Ce compte n’a pas le rôle propriétaire V2Liv.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {error && (
+              <p role="alert" className="text-xs text-red-700">{error}</p>
+            )}
+            <Button
+              variant="outline"
+              onClick={handleSignOut}
+              className="w-full"
+            >
+              Se déconnecter
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
   return (
     <div className="app-shell relative flex min-h-screen text-zinc-950">
       <div className="app-grain" aria-hidden />
@@ -136,14 +288,14 @@ export function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-zinc-950/[0.07] bg-white/85 px-3 backdrop-blur-xl sm:px-8">
+        <header className="app-topbar sticky top-0 z-20 flex h-14 items-center justify-between border-b px-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-2 text-[11px] tracking-tight">
-            <span className="dither-dark flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-white sm:hidden">
-              <PixelGlyph name="mark" size={14} />
+            <span className="brand-wordmark shrink-0 sm:hidden">
+              V2LIV
             </span>
-            <span className="hidden text-zinc-400 sm:inline">V2Liv</span>
-            <ChevronRight className="hidden h-3 w-3 text-zinc-300 sm:inline" />
-            <span className="truncate font-medium text-zinc-950">
+            <span className="eyebrow hidden sm:inline">V2LIV</span>
+            <ChevronRight className="hidden h-3 w-3 text-[var(--muted)] sm:inline" strokeWidth={1.5} />
+            <span className="truncate font-medium text-[var(--ink)]">
               {TAB_TITLES[activeTab]}
             </span>
           </div>
@@ -157,7 +309,7 @@ export function App() {
               aria-label="Rechercher"
               className="h-10 w-10 md:hidden"
             >
-              <PixelGlyph name="search" size={15} />
+              <Search size={15} strokeWidth={1.7} />
             </Button>
             <Button
               variant="outline"
@@ -168,11 +320,7 @@ export function App() {
               aria-label="Actualiser les données"
               className="h-10 w-10 md:h-8 md:w-8"
             >
-              <PixelGlyph
-                name="refresh"
-                size={15}
-                className={loading ? 'animate-spin' : ''}
-              />
+              <RefreshCw size={15} strokeWidth={1.7} className={loading ? 'animate-spin' : ''} />
             </Button>
 
             <Button
@@ -182,7 +330,7 @@ export function App() {
               aria-label="Importer les courses depuis des images"
               className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             >
-              <PixelGlyph name="import" size={15} />
+              <Upload size={15} strokeWidth={1.7} />
               <span className="hidden sm:inline">Importer images</span>
             </Button>
             <Button
@@ -192,7 +340,7 @@ export function App() {
               aria-label="Exporter les livraisons en CSV"
               className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3"
             >
-              <PixelGlyph name="export" size={15} />
+              <Download size={15} strokeWidth={1.7} />
               <span className="hidden sm:inline">Exporter CSV</span>
             </Button>
           </div>
@@ -200,10 +348,11 @@ export function App() {
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-x-hidden px-3 pb-28 pt-4 sm:px-8 sm:py-7 md:pb-7">
           <div className="mb-4 sm:mb-7">
-            <h1 className="text-xl font-semibold tracking-[-0.04em] text-zinc-950 sm:text-[22px]">
+            <p className="eyebrow mb-2 hidden sm:block">Tableau de bord / {activeTab}</p>
+            <h1 className="text-2xl font-medium tracking-[-0.05em] text-[var(--ink)] sm:text-3xl">
               {TAB_TITLES[activeTab]}
             </h1>
-            <p className="mt-1.5 text-xs tracking-tight text-zinc-500 sm:text-[13px]">
+            <p className="mt-1.5 max-w-2xl text-xs tracking-tight text-[var(--muted)] sm:text-[13px]">
               {TAB_DESCRIPTIONS[activeTab]}
             </p>
           </div>
@@ -213,6 +362,13 @@ export function App() {
               <CardContent className="p-6 text-sm text-zinc-800">
                 <p className="font-semibold tracking-tight">Erreur de connexion Supabase</p>
                 <p className="mt-1 text-xs text-zinc-500">{error}</p>
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={handleSignOut}
+                >
+                  Se déconnecter
+                </Button>
               </CardContent>
             </Card>
           ) : loading && livraisons.length === 0 ? (
@@ -276,14 +432,38 @@ export function App() {
               )}
 
               {activeTab === 'settings' && (
-                <Card className="max-w-xl">
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <PixelGlyph name="settings" size={16} className="text-zinc-700" />
-                      <CardTitle>Paramètres</CardTitle>
+                <div className="max-w-xl space-y-4">
+                  <Card>
+                    <CardHeader>
+                      <div>
+                        <p className="eyebrow mb-1">Préférences</p>
+                        <CardTitle>Votre espace</CardTitle>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                    <div className="flex flex-col items-start justify-between gap-3 border-t border-[var(--line)] pt-4 text-xs sm:flex-row sm:items-center">
+                      <div>
+                        <p className="font-medium text-zinc-900">
+                          Apparence
+                        </p>
+                        <p className="text-zinc-500">
+                          Choisir le thème utilisé dans toute l&apos;application
+                        </p>
+                      </div>
+                      <Button
+                        variant={theme === 'dark' ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+                        aria-pressed={theme === 'dark'}
+                      >
+                        {theme === 'dark' ? (
+                          <Moon size={14} strokeWidth={1.7} />
+                        ) : (
+                          <Sun size={14} strokeWidth={1.7} />
+                        )}
+                        {theme === 'dark' ? 'Sombre' : 'Clair'}
+                      </Button>
                     </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
                     <div className="flex flex-col items-start justify-between gap-3 border-t border-zinc-950/[0.05] pt-4 text-xs sm:flex-row sm:items-center">
                       <div>
                         <p className="font-medium text-zinc-900">
@@ -315,8 +495,30 @@ export function App() {
                         7,50 €/h
                       </span>
                     </div>
-                  </CardContent>
-                </Card>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardContent className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                      <div className="min-w-0">
+                        <p className="eyebrow mb-1">Compte</p>
+                        <p className="text-xs font-medium text-zinc-900">
+                          Session propriétaire
+                        </p>
+                        <p className="mt-1 max-w-full truncate text-xs text-zinc-500">
+                          {session.user.email}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        onClick={handleSignOut}
+                        className="w-full sm:w-auto"
+                      >
+                        Se déconnecter
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
               )}
             </>
           )}

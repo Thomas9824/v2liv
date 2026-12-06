@@ -1,0 +1,35 @@
+# V2Liv access security
+
+The app uses Supabase Auth for sign-in and a database owner claim for access control. The browser only receives the Supabase anon/publishable key; PostgreSQL row-level security is what protects the data.
+
+## Required Supabase setup
+
+Complete these steps before relying on the login screen to protect production data:
+
+1. Back up the database.
+2. In Supabase Authentication, create or invite the owner's account and disable public sign-ups.
+3. In that user's **App Metadata** (not User Metadata), set:
+
+   ```json
+   { "v2liv_role": "owner" }
+   ```
+
+   This claim must only be changed by a trusted Supabase administrator. Never set it from browser code or user-editable metadata. Sign out and back in after changing it so the JWT is refreshed.
+4. Run [`supabase/SECURITY.sql`](./supabase/SECURITY.sql) in the Supabase SQL Editor. It removes table grants from `anon` and `authenticated`, grants the app's minimum required operations to `authenticated`, enables and forces RLS, and adds an owner-only restrictive policy to `livraisons`, `planning`, and `geocode_cache`.
+5. Test that a signed-out request cannot read any of those tables, the owner can use the app, and a different authenticated account cannot read or modify rows.
+
+This policy is intentionally for a **single owner account**. If the app is later shared with multiple users, add row ownership columns and per-user policies before granting them access.
+
+## Auth and deployment
+
+- The app provides password sign-in only; it has no public sign-up flow.
+- Configure strong password requirements, email confirmation for invitations, and Supabase Auth rate limits. The current UI does not implement a second-factor challenge; add and test that flow before requiring MFA for the owner. Configure CAPTCHA only for endpoints where the deployed Auth flow supports it, then test sign-in and recovery.
+- Serve production over HTTPS and configure the hosting provider's security headers, including a restrictive Content Security Policy compatible with Supabase Auth, Leaflet tiles, and the OCR worker.
+- Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The anon/publishable key is public by design and is safe to bundle only with the RLS policies above.
+- Never put a `service_role` or Supabase secret key in a `VITE_*` variable, the browser, or the Vite development proxy. The development proxy forwards only the anon key and preserves the user's Auth bearer token.
+
+## Query and output safety
+
+Database calls use the Supabase/PostgREST query builder with fixed table and column names; the app does not build SQL statements from user input. Do not introduce raw SQL or interpolate user-controlled values into SQL.
+
+Map popups render database values as text nodes rather than HTML. CSV text cells are quoted and formula-prefixed values are neutralized to reduce spreadsheet formula injection.

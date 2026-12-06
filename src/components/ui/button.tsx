@@ -3,21 +3,21 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[9px] text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:translate-y-px',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[3px] text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:translate-y-px',
   {
     variants: {
       variant: {
         default:
-          'dither-dark text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.18)] hover:brightness-110',
+          'bg-[var(--accent)] text-[var(--accent-ink)] shadow-[0_1px_0_rgba(17,17,17,0.08)] hover:bg-[var(--accent-strong)]',
         outline:
-          'border border-zinc-950/10 bg-white/85 text-zinc-900 shadow-[0_1px_1px_rgba(17,17,17,0.03)] hover:bg-white hover:border-zinc-950/16',
+          'border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--ink)] hover:bg-[var(--surface-muted)]',
         secondary:
-          'bg-zinc-950/[0.05] text-zinc-900 hover:bg-zinc-950/[0.08]',
-        ghost: 'text-zinc-500 hover:bg-zinc-950/[0.05] hover:text-zinc-950',
+          'bg-[var(--surface-muted)] text-[var(--ink)] hover:bg-[var(--line)]',
+        ghost: 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]',
       },
       size: {
         default: 'h-8 px-3 py-1.5',
-        sm: 'h-7 rounded-md px-2.5 text-[11px]',
+        sm: 'h-8 rounded-[3px] px-2.5 text-[11px]',
         icon: 'h-8 w-8',
       },
     },

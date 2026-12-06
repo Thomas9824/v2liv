@@ -39,11 +39,11 @@ export function RevenueFlowChart({
           <CardTitle>Revenus détaillés (Base 7,50 €/h + Courses)</CardTitle>
           <div className="mt-2 flex items-center gap-4 text-[11px] text-zinc-500">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[2px] bg-zinc-900" />
+              <span className="h-2 w-2 rounded-[2px] bg-[var(--accent-strong)]" />
               Base horaire (7,50 €/h)
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[2px] bg-zinc-300" />
+              <span className="h-2 w-2 rounded-[2px] bg-[var(--chart-secondary)]" />
               Gains courses
             </span>
           </div>
@@ -72,35 +72,35 @@ export function RevenueFlowChart({
               <CartesianGrid
                 strokeDasharray="3 3"
                 vertical={false}
-                stroke="#f4f4f5"
+                stroke="var(--line)"
               />
               <XAxis
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#71717a', fontSize: 11 }}
+                tick={{ fill: 'var(--muted)', fontSize: 11 }}
                 dy={6}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                tick={{ fill: 'var(--muted)', fontSize: 11 }}
                 tickFormatter={(v) => (hideAmounts ? '••' : `${v}€`)}
               />
               <Tooltip
-                cursor={{ fill: '#f4f4f5' }}
+                cursor={{ fill: 'var(--surface-muted)' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
                   const row = payload[0].payload as PeriodSummary;
                   return (
-                    <div className="rounded-xl border border-zinc-950/8 bg-white px-3.5 py-2.5 shadow-[0_12px_32px_rgba(17,17,19,0.12)] text-xs min-w-[200px]">
+                    <div className="surface-card min-w-[200px] rounded-[3px] px-3.5 py-2.5 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
                       <p className="font-semibold text-zinc-950 mb-2">
                         {row.subLabel}
                       </p>
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-4">
                           <span className="flex items-center gap-1.5 text-zinc-500">
-                            <span className="h-2 w-2 rounded-[2px] bg-zinc-900" />
+                            <span className="h-2 w-2 rounded-[2px] bg-[var(--accent-strong)]" />
                             Fixe ({formatNumber(row.hoursWorked, 1)}h)
                           </span>
                           <span className="font-medium text-zinc-900 tabular-nums">
@@ -109,7 +109,7 @@ export function RevenueFlowChart({
                         </div>
                         <div className="flex items-center justify-between gap-4">
                           <span className="flex items-center gap-1.5 text-zinc-500">
-                            <span className="h-2 w-2 rounded-[2px] bg-zinc-300" />
+                            <span className="h-2 w-2 rounded-[2px] bg-[var(--chart-secondary)]" />
                             Courses ({row.runsCount})
                           </span>
                           <span className="font-medium text-zinc-900 tabular-nums">
@@ -138,14 +138,14 @@ export function RevenueFlowChart({
               <Bar
                 dataKey="basePay"
                 stackId="pay"
-                fill="#18181b"
+                fill="var(--accent-strong)"
                 radius={[0, 0, 0, 0]}
                 maxBarSize={28}
               />
               <Bar
                 dataKey="deliveryPay"
                 stackId="pay"
-                fill="#d4d4d8"
+                fill="var(--chart-secondary)"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={28}
               />

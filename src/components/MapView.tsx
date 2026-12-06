@@ -7,7 +7,6 @@ import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
-import { PixelGlyph } from './ui/pixel-glyph';
 
 interface MapViewProps {
   livraisons: Livraison[];
@@ -91,16 +90,15 @@ export function MapView({
     layer.clearLayers();
 
     const listToRender = query.trim() ? filteredPoints : points;
-
     for (const pt of listToRender) {
       const isSelected = selectedAddress === pt.address;
       const radius = Math.min(11, 4 + pt.count * 1.1);
 
       const marker = L.circleMarker([pt.lat, pt.lng], {
         radius: isSelected ? radius + 3 : radius,
-        color: isSelected ? '#09090b' : '#ffffff',
+        color: isSelected ? 'var(--accent-strong)' : 'var(--surface)',
         weight: isSelected ? 2.5 : 1.2,
-        fillColor: '#18181b',
+        fillColor: 'var(--accent-strong)',
         fillOpacity: isSelected ? 0.95 : 0.75,
       });
 
@@ -108,14 +106,42 @@ export function MapView({
       const extraCount =
         pt.restaurants.length > 3 ? ` +${pt.restaurants.length - 3}` : '';
 
-      marker.bindPopup(
-        `<div style="font-family: Geist, Inter, sans-serif; font-size: 12px; line-height: 1.45; min-width: 190px;">
-          <div style="font-weight: 600; color: #09090b; margin-bottom: 4px;">${pt.address}</div>
-          <div style="color: #52525b;">Livraisons : <strong>${pt.count}</strong> · Gain : <strong>${hideAmounts ? '•••• €' : pt.totalGain.toFixed(2) + ' €'}</strong></div>
-          <div style="color: #71717a; font-size: 11px; margin-top: 3px;">Restos : ${restosPreview}${extraCount}</div>
-          <div style="color: #a1a1aa; font-size: 10px; margin-top: 2px;">Dernière : ${pt.lastDate}</div>
-        </div>`
-      );
+      const popup = document.createElement('div');
+      popup.style.fontFamily = 'Geist, Inter, sans-serif';
+      popup.style.fontSize = '12px';
+      popup.style.lineHeight = '1.45';
+      popup.style.minWidth = '190px';
+
+      const heading = document.createElement('div');
+      heading.textContent = pt.address;
+      heading.className = 'map-popup-title';
+      heading.style.fontWeight = '600';
+      heading.style.marginBottom = '4px';
+      popup.append(heading);
+
+      const deliverySummary = document.createElement('div');
+      deliverySummary.className = 'map-popup-summary';
+      const count = document.createElement('strong');
+      count.textContent = String(pt.count);
+      const gain = document.createElement('strong');
+      gain.textContent = hideAmounts ? '•••• €' : `${pt.totalGain.toFixed(2)} €`;
+      deliverySummary.append('Livraisons : ', count, ' · Gain : ', gain);
+      popup.append(deliverySummary);
+
+      const restaurants = document.createElement('div');
+      restaurants.textContent = `Restos : ${restosPreview}${extraCount}`;
+      restaurants.className = 'map-popup-detail';
+      restaurants.style.marginTop = '3px';
+      popup.append(restaurants);
+
+      const lastDate = document.createElement('div');
+      lastDate.textContent = `Dernière : ${pt.lastDate}`;
+      lastDate.className = 'map-popup-detail';
+      lastDate.style.fontSize = '10px';
+      lastDate.style.marginTop = '2px';
+      popup.append(lastDate);
+
+      marker.bindPopup(popup);
 
       marker.on('click', () => setSelectedAddress(pt.address));
       marker.addTo(layer);
@@ -136,8 +162,8 @@ export function MapView({
       <Card className="xl:col-span-8 overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="dither-dark flex h-8 w-8 items-center justify-center rounded-[7px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.2)]">
-              <PixelGlyph name="map" size={15} />
+            <div className="accent-panel flex h-8 w-8 items-center justify-center font-mono text-[9px] font-semibold">
+              05
             </div>
             <div>
               <CardTitle>Carte des points de livraison</CardTitle>

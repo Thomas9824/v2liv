@@ -26,7 +26,6 @@ import {
   TableRow,
 } from './ui/table';
 import { Badge } from './ui/badge';
-import { PixelGlyph } from './ui/pixel-glyph';
 
 interface RestaurantsViewProps {
   livraisons: Livraison[];
@@ -78,8 +77,8 @@ export function RestaurantsView({
     <Card>
       <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="dither-dark flex h-9 w-9 items-center justify-center rounded-[8px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.2)]">
-            <PixelGlyph name="restaurants" size={16} />
+          <div className="accent-panel flex h-9 w-9 items-center justify-center font-mono text-[10px] font-semibold">
+            04
           </div>
           <div>
             <CardTitle>
@@ -141,7 +140,7 @@ export function RestaurantsView({
         {restaurants.slice(0, 100).map((restaurant, index) => (
           <article
             key={restaurant.name}
-            className="pixel-grid rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3"
+            className="surface-inset rounded-[3px] p-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">

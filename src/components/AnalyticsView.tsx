@@ -36,9 +36,9 @@ interface AnalyticsViewProps {
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  Simple: '#18181b',
-  Double: '#71717a',
-  Triple: '#d4d4d8',
+  Simple: 'var(--accent-strong)',
+  Double: 'var(--ink-soft)',
+  Triple: 'var(--chart-secondary)',
 };
 
 export function AnalyticsView({
@@ -366,27 +366,27 @@ export function AnalyticsView({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#f4f4f5"
+                    stroke="var(--line)"
                   />
                   <XAxis
                     dataKey="label"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#71717a', fontSize: 11 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
                     tickFormatter={(v) => (hideAmounts ? '••' : `${v}€`)}
                   />
                   <Tooltip
-                    cursor={{ fill: '#f4f4f5' }}
+                    cursor={{ fill: 'var(--surface-muted)' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const d = payload[0].payload;
                       return (
-                        <div className="rounded-xl border border-zinc-950/8 bg-white px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
+                        <div className="surface-card rounded-[3px] px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
                           <p className="font-semibold text-zinc-950">
                             {d.subLabel}
                           </p>
@@ -406,7 +406,7 @@ export function AnalyticsView({
                   />
                   <Bar
                     dataKey="hourlyRate"
-                    fill="#18181b"
+                    fill="var(--accent-strong)"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={24}
                   />
@@ -431,22 +431,22 @@ export function AnalyticsView({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#f4f4f5"
+                    stroke="var(--line)"
                   />
                   <XAxis
                     dataKey="shortName"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#71717a', fontSize: 11 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
                     tickFormatter={(v) => (hideAmounts ? '••' : `${v}€`)}
                   />
                   <Tooltip
-                    cursor={{ fill: '#f4f4f5' }}
+                    cursor={{ fill: 'var(--surface-muted)' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const w = payload[0].payload;
@@ -471,7 +471,7 @@ export function AnalyticsView({
                   />
                   <Bar
                     dataKey="hourlyRate"
-                    fill="#52525b"
+                    fill="var(--ink-soft)"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={26}
                   />
@@ -505,7 +505,7 @@ export function AnalyticsView({
                   {byRunType.map((entry) => (
                     <Cell
                       key={entry.name}
-                      fill={TYPE_COLORS[entry.name] || '#a1a1aa'}
+                      fill={TYPE_COLORS[entry.name] || 'var(--chart-secondary)'}
                     />
                   ))}
                 </Pie>
@@ -523,7 +523,7 @@ export function AnalyticsView({
                   <span
                     className="h-2.5 w-2.5 rounded-[2px]"
                     style={{
-                      backgroundColor: TYPE_COLORS[entry.name] || '#a1a1aa',
+                      backgroundColor: TYPE_COLORS[entry.name] || 'var(--chart-secondary)',
                     }}
                   />
                   <span className="font-medium text-zinc-900">{entry.name}</span>

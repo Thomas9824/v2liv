@@ -20,7 +20,6 @@ import {
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { PixelGlyph } from './ui/pixel-glyph';
 
 interface PlanningViewProps {
   planning: PlanningEntry[];
@@ -158,7 +157,7 @@ export function PlanningView({
                 aria-label="Type du créneau"
                 value={newType}
                 onChange={(event) => setNewType(event.target.value as 'Semaine' | 'Week-End')}
-                className="flex h-11 w-full rounded-[9px] border border-zinc-950/10 bg-white/85 px-3 text-xs text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/12 sm:h-8"
+                className="flex h-11 w-full rounded-[3px] border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-xs text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] sm:h-8"
               >
                 <option value="Semaine">Semaine</option>
                 <option value="Week-End">Week-End</option>
@@ -194,8 +193,8 @@ export function PlanningView({
       <Card>
         <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="dither-dark flex h-9 w-9 items-center justify-center rounded-[8px] text-zinc-50 shadow-[0_1px_2px_rgba(17,17,17,0.2)]">
-              <PixelGlyph name="planning" size={16} />
+            <div className="accent-panel flex h-9 w-9 items-center justify-center font-mono text-[10px] font-semibold">
+              03
             </div>
             <div>
               <CardTitle>Planning & Shifts ({filtered.length})</CardTitle>
@@ -233,7 +232,7 @@ export function PlanningView({
               return (
                 <article
                   key={entry.id}
-                  className="pixel-grid rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3"
+                  className="surface-inset rounded-[3px] p-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>

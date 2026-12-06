@@ -148,16 +148,17 @@ export function DashboardView({
       <div className="xl:col-span-8 space-y-5">
         {/* 3 Monochrome KPI Cards */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card className="dither-dark col-span-2 border-zinc-900 text-zinc-50 shadow-[0_10px_28px_rgba(17,17,17,0.18)] sm:col-span-1">
+          <Card className="accent-panel col-span-2 border-transparent sm:col-span-1">
             <CardContent className="p-4 sm:p-5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-ink)]/70">
                   Revenu Net Total
                 </span>
                 <button
                   onClick={onToggleHide}
-                  className="text-zinc-500 hover:text-zinc-50 transition-colors cursor-pointer"
+                  className="cursor-pointer text-[var(--accent-ink)]/65 transition-colors hover:text-[var(--accent-ink)]"
                   title={hideAmounts ? 'Afficher' : 'Masquer'}
+                  aria-label={hideAmounts ? 'Afficher les montants' : 'Masquer les montants'}
                 >
                   {hideAmounts ? (
                     <EyeOff className="h-3.5 w-3.5" />
@@ -166,11 +167,11 @@ export function DashboardView({
                   )}
                 </button>
               </div>
-              <p className="stat-number mt-3 text-2xl font-medium text-zinc-50 sm:text-[26px]">
+              <p className="stat-number mt-3 text-2xl font-medium text-[var(--accent-ink)] sm:text-[26px]">
                 {formatCurrency(stats.totalNetPay, hideAmounts)}
               </p>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-zinc-400">
-                <Badge className="gap-0.5 border-white/10 bg-white/10 text-zinc-100">
+              <div className="mt-3 flex items-center gap-2 text-[11px] text-[var(--accent-ink)]/70">
+                <Badge variant="outline" className="gap-0.5 border-[var(--accent-ink)]/20 bg-transparent text-[var(--accent-ink)]">
                   {stats.momDelta >= 0 ? (
                     <ArrowUpRight className="h-3 w-3" />
                   ) : (

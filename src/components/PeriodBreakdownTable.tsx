@@ -98,7 +98,7 @@ export function PeriodBreakdownTable({
               <button
                 key={period.key}
                 onClick={() => setSelectedPeriod(period)}
-                className="pixel-grid w-full rounded-[10px] border border-zinc-950/[0.08] bg-zinc-50/65 p-3 text-left transition-colors hover:bg-zinc-100/70"
+                className="surface-inset w-full rounded-[3px] p-3 text-left transition-colors hover:brightness-[0.98]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
