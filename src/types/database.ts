@@ -114,6 +114,7 @@ export type NavTab =
   | 'dashboard'
   | 'analytics'
   | 'planning'
+  | 'courses'
   | 'restaurants'
   | 'map'
   | 'settings';

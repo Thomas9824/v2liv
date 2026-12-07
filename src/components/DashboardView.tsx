@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Eye, EyeOff, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import type {
   DeliveryRun,
@@ -11,6 +11,9 @@ import {
   buildPeriodSummaries,
   formatCurrency,
   formatNumber,
+  getDayKey,
+  getISOWeekInfo,
+  getMonthKey,
   parseFrenchDate,
   splitPlanningByDate,
 } from '../lib/analytics';
@@ -41,10 +44,35 @@ export function DashboardView({
   onToggleHide,
   onNavigate,
 }: DashboardViewProps) {
+  const [revenuePeriod, setRevenuePeriod] = useState<'week' | 'month'>('week');
   const { realized, upcoming } = useMemo(
     () => splitPlanningByDate(planning),
     [planning]
   );
+  const courseDates = useMemo(
+    () => new Set(runs.map((run) => run.date)),
+    [runs]
+  );
+  const realizedCourseShifts = useMemo(
+    () => realized.filter((shift) => courseDates.has(shift.Date)),
+    [realized, courseDates]
+  );
+  const now = new Date();
+  const nextShift = useMemo(() => {
+    const todayKey = getDayKey(now);
+    const notYetWorkedToday = realized.filter((shift) => {
+      const date = parseFrenchDate(shift.Date);
+      return date !== null && getDayKey(date) === todayKey && !courseDates.has(shift.Date);
+    });
+
+    return [...upcoming, ...notYetWorkedToday]
+      .slice()
+      .sort(
+        (a, b) =>
+          (parseFrenchDate(a.Date)?.getTime() ?? 0) -
+          (parseFrenchDate(b.Date)?.getTime() ?? 0)
+      )[0] ?? null;
+  }, [courseDates, now, realized, upcoming]);
 
   const periodSummaries = useMemo(
     () => buildPeriodSummaries(runs, realized, granularity),
@@ -52,8 +80,8 @@ export function DashboardView({
   );
 
   const monthlySummaries = useMemo(
-    () => buildPeriodSummaries(runs, realized, 'month'),
-    [runs, realized]
+    () => buildPeriodSummaries(runs, realizedCourseShifts, 'month'),
+    [runs, realizedCourseShifts]
   );
 
   const stats = useMemo(() => {
@@ -62,20 +90,33 @@ export function DashboardView({
     const totalOrders = runs.reduce((acc, r) => acc + r.orderCount, 0);
     const groupedRuns = runs.filter((r) => r.orderCount > 1).length;
 
-    const totalHours = realized.reduce((acc, p) => acc + Number(p.Heure ?? 0), 0);
+    const totalHours = realizedCourseShifts.reduce(
+      (acc, p) => acc + Number(p.Heure ?? 0),
+      0
+    );
     const totalBasePay = totalHours * HOURLY_BASE_RATE;
     const totalNetPay = totalBasePay + totalDeliveryPay;
-    const hourlyRate = totalHours > 0 ? totalNetPay / totalHours : 0;
     const avgPerRun = runs.length > 0 ? totalDeliveryPay / runs.length : 0;
-    const euroPerKm = totalDistance > 0 ? totalDeliveryPay / totalDistance : 0;
     const baseSharePct = totalNetPay > 0 ? (totalBasePay / totalNetPay) * 100 : 0;
 
-    // Month-over-month comparison using the last 2 full/active months
-    const currentMonth = monthlySummaries[monthlySummaries.length - 1];
-    const prevMonth = monthlySummaries[monthlySummaries.length - 2];
+    const previousMonthKey = getMonthKey(
+      new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    );
+    const monthBeforePreviousKey = getMonthKey(
+      new Date(now.getFullYear(), now.getMonth() - 2, 1)
+    );
+    const prevMonth = monthlySummaries.find(
+      (summary) => summary.key === previousMonthKey
+    );
+    const monthBeforePrevious = monthlySummaries.find(
+      (summary) => summary.key === monthBeforePreviousKey
+    );
     const momDelta =
-      prevMonth && prevMonth.totalPay > 0 && currentMonth
-        ? ((currentMonth.totalPay - prevMonth.totalPay) / prevMonth.totalPay) * 100
+      monthBeforePrevious &&
+      monthBeforePrevious.totalPay > 0
+        ? (((prevMonth?.totalPay ?? 0) - monthBeforePrevious.totalPay) /
+            monthBeforePrevious.totalPay) *
+          100
         : 0;
 
     // Semaine vs Week-End hours & earnings
@@ -88,7 +129,7 @@ export function DashboardView({
     let weekPay = 0;
     let weekendHours = 0;
     let weekendPay = 0;
-    for (const p of realized) {
+    for (const p of realizedCourseShifts) {
       const h = Number(p.Heure ?? 0);
       const dayCourses = datePayMap.get(p.Date) ?? 0;
       const dayTotal = h * HOURLY_BASE_RATE + dayCourses;
@@ -101,8 +142,30 @@ export function DashboardView({
       }
     }
 
-    // Recent realized shifts sorted newest first
-    const recentShifts = realized
+    const currentWeekKey = getISOWeekInfo(now).key;
+    const currentMonthKey = getMonthKey(now);
+    const weekRevenue =
+      runs
+        .filter((run) => getISOWeekInfo(run.parsedDate).key === currentWeekKey)
+        .reduce((acc, run) => acc + run.gainReal, 0) +
+      realizedCourseShifts
+        .filter((shift) => {
+          const date = parseFrenchDate(shift.Date);
+          return date !== null && getISOWeekInfo(date).key === currentWeekKey;
+        })
+        .reduce((acc, shift) => acc + Number(shift.Heure ?? 0) * HOURLY_BASE_RATE, 0);
+    const monthRevenue =
+      runs
+        .filter((run) => run.monthKey === currentMonthKey)
+        .reduce((acc, run) => acc + run.gainReal, 0) +
+      realizedCourseShifts
+        .filter((shift) => {
+          const date = parseFrenchDate(shift.Date);
+          return date !== null && getMonthKey(date) === currentMonthKey;
+        })
+        .reduce((acc, shift) => acc + Number(shift.Heure ?? 0) * HOURLY_BASE_RATE, 0);
+
+    const recentShifts = realizedCourseShifts
       .slice()
       .sort((a, b) => {
         const da = parseFrenchDate(a.Date)?.getTime() ?? 0;
@@ -130,17 +193,16 @@ export function DashboardView({
       totalOrders,
       groupedRuns,
       totalHours,
-      hourlyRate,
       avgPerRun,
-      euroPerKm,
       baseSharePct,
-      currentMonth,
       momDelta,
       weekHourly: weekHours > 0 ? weekPay / weekHours : 0,
       weekendHourly: weekendHours > 0 ? weekendPay / weekendHours : 0,
+      weekRevenue,
+      monthRevenue,
       recentShifts,
     };
-  }, [runs, realized, monthlySummaries]);
+  }, [monthlySummaries, now, realizedCourseShifts, runs]);
 
   return (
     <div className="dashboard-layout grid grid-cols-1 gap-4 xl:grid-cols-12 xl:gap-5">
@@ -148,8 +210,8 @@ export function DashboardView({
       <div className="xl:col-span-8 space-y-5">
         {/* 3 Monochrome KPI Cards */}
         <div className="dashboard-kpis grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card className="accent-panel revenue-net-card border-transparent">
-            <CardContent className="relative z-10 p-4 sm:p-5">
+          <Card className="min-w-0 accent-panel revenue-net-card border-transparent">
+            <CardContent className="relative z-10 min-w-0 p-4 sm:p-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-ink)]/70">
                   Revenu Net Total
@@ -180,48 +242,78 @@ export function DashboardView({
                   {stats.momDelta >= 0 ? '+' : ''}
                   {formatNumber(stats.momDelta, 1)}%
                 </Badge>
-                <span>mois en cours vs préc.</span>
+                <span>mois préc. vs mois ant.</span>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardContent className="p-4 sm:p-5">
-              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
-                Taux Horaire Réel
-              </span>
-              <p className="stat-number mt-3 text-xl font-medium text-zinc-950 sm:text-[26px]">
-                {hideAmounts
-                  ? '•• €/h'
-                  : `${formatNumber(stats.hourlyRate, 2)} €/h`}
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-4 sm:p-4">
+              <div className="flex min-w-0 items-center justify-between gap-1.5">
+                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                  Revenu
+                </span>
+                <div className="flex shrink-0 gap-0.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={revenuePeriod === 'week' ? 'secondary' : 'ghost'}
+                    className="h-7 px-1.5 text-[10px]"
+                    aria-pressed={revenuePeriod === 'week'}
+                    aria-label="Afficher le revenu de la semaine"
+                    onClick={() => setRevenuePeriod('week')}
+                  >
+                    Semaine
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={revenuePeriod === 'month' ? 'secondary' : 'ghost'}
+                    className="h-7 px-1.5 text-[10px]"
+                    aria-pressed={revenuePeriod === 'month'}
+                    aria-label="Afficher le revenu du mois"
+                    onClick={() => setRevenuePeriod('month')}
+                  >
+                    Mois
+                  </Button>
+                </div>
+              </div>
+              <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
+                {formatCurrency(
+                  revenuePeriod === 'week' ? stats.weekRevenue : stats.monthRevenue,
+                  hideAmounts
+                )}
               </p>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
-                <Badge variant="subtle">
-                  7,50€ + {formatNumber(stats.hourlyRate - HOURLY_BASE_RATE, 2)}€
-                </Badge>
-                <span>{formatNumber(stats.totalHours, 1)}h effectuées</span>
+              <div className="mt-3 text-[11px] text-zinc-500">
+                {revenuePeriod === 'week' ? 'Semaine en cours' : 'Mois en cours'}
               </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardContent className="p-4 sm:p-5">
-              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-4 sm:p-4">
+              <span className="block truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                 Trajets & Rentabilité
               </span>
-              <p className="stat-number mt-3 text-xl font-medium text-zinc-950 sm:text-[26px]">
+              <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
                 {runs.length.toLocaleString('fr-FR')}
                 <span className="ml-1 font-sans text-[11px] tracking-tight">
                   trajets
                 </span>
               </p>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
-                <Badge variant="subtle">
-                  {formatNumber(stats.euroPerKm, 2)} €/km
-                </Badge>
-                <span>
-                  {formatCurrency(stats.avgPerRun, hideAmounts)} / trajet
-                </span>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] tabular-nums">
+                <div className="surface-inset min-w-0 rounded-lg p-2">
+                  <p className="text-zinc-400">Courses</p>
+                  <p className="mt-0.5 truncate font-medium text-zinc-700">
+                    {stats.totalOrders.toLocaleString('fr-FR')} au total
+                  </p>
+                </div>
+                <div className="surface-inset min-w-0 rounded-lg p-2">
+                  <p className="text-zinc-400">Revenu / trajet</p>
+                  <p className="mt-0.5 truncate font-medium text-zinc-700">
+                    {formatCurrency(stats.avgPerRun, hideAmounts)}
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -361,14 +453,14 @@ export function DashboardView({
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {upcoming.length > 0 && (
+            {nextShift && (
               <div className="rounded-xl border border-dashed border-zinc-950/15 bg-zinc-50/70 px-3 py-2.5 flex items-center justify-between text-xs">
                 <div>
                   <p className="font-medium text-zinc-900">
-                    À venir · {upcoming[0].Date}
+                    À venir · {nextShift.Date}
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    {upcoming[0].TYPE} · {formatNumber(upcoming[0].Heure, 1)}h prévues
+                    {nextShift.TYPE} · {formatNumber(nextShift.Heure, 1)}h prévues
                   </p>
                 </div>
                 <Badge variant="outline">Planifié</Badge>

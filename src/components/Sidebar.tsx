@@ -14,6 +14,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: GeometricMarkIcon }[] = [
   { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
   { id: 'analytics', label: 'Analytics', icon: 'analytics' },
   { id: 'planning', label: 'Planning', icon: 'planning' },
+  { id: 'courses', label: 'Courses', icon: 'courses' },
   { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
   { id: 'map', label: 'Carte', icon: 'map' },
 ];
@@ -26,14 +27,15 @@ const MOBILE_PRIMARY_ITEMS: {
   { id: 'dashboard', label: 'Accueil', icon: 'dashboard' },
   { id: 'analytics', label: 'Analyse', icon: 'analytics' },
   { id: 'planning', label: 'Planning', icon: 'planning' },
-  { id: 'map', label: 'Carte', icon: 'map' },
+  { id: 'courses', label: 'Courses', icon: 'courses' },
 ];
 
 const MOBILE_MORE_ITEMS: {
-  id: Extract<NavTab, 'restaurants' | 'settings'>;
+  id: Extract<NavTab, 'map' | 'restaurants' | 'settings'>;
   label: string;
   icon: GeometricMarkIcon;
 }[] = [
+  { id: 'map', label: 'Carte', icon: 'map' },
   { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
   { id: 'settings', label: 'Paramètres', icon: 'settings' },
 ];
@@ -275,7 +277,9 @@ export function Sidebar({
         >
           <summary
             aria-current={
-              activeTab === 'restaurants' || activeTab === 'settings'
+              activeTab === 'map' ||
+              activeTab === 'restaurants' ||
+              activeTab === 'settings'
                 ? 'page'
                 : undefined
             }

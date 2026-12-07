@@ -17,11 +17,15 @@ import type {
   PlanningEntry,
 } from './types/database';
 import {
+  deleteLivraison,
   fetchAllGeocodeCache,
   fetchAllLivraisons,
   fetchAllPlanning,
+  deletePlanning,
   insertPlanning,
   supabase,
+  updateLivraison,
+  updatePlanning,
 } from './lib/supabase';
 import {
   buildJoinedRuns,
@@ -31,6 +35,7 @@ import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { PlanningView } from './components/PlanningView';
+import { CoursesView } from './components/CoursesView';
 import { RestaurantsView } from './components/RestaurantsView';
 import { MapView } from './components/MapView';
 import { CommandPalette } from './components/CommandPalette';
@@ -48,6 +53,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   dashboard: 'Vue générale',
   analytics: 'Analytics',
   planning: 'Planning',
+  courses: 'Courses',
   restaurants: 'Restaurants',
   map: 'Carte',
   settings: 'Paramètres',
@@ -57,6 +63,7 @@ const TAB_DESCRIPTIONS: Record<NavTab, string> = {
   dashboard: 'Revenus, shifts et rentabilité',
   analytics: 'Records, types de trajets et performance dans le temps.',
   planning: 'Shifts réalisés et à venir',
+  courses: 'Toutes les courses enregistrées et leurs détails.',
   restaurants: 'Volume, courses et densité par établissement.',
   map: 'Points de livraison géocodés, hors restaurants.',
   settings: 'Confidentialité et constantes de calcul.',
@@ -66,6 +73,7 @@ const TAB_ICONS: Record<NavTab, GeometricMarkIcon> = {
   dashboard: 'dashboard',
   analytics: 'analytics',
   planning: 'planning',
+  courses: 'courses',
   restaurants: 'restaurants',
   map: 'map',
   settings: 'settings',
@@ -237,6 +245,36 @@ export function App() {
     },
     []
   );
+
+  const handleUpdatePlanning = useCallback(
+    async (id: number, changes: Partial<Omit<PlanningEntry, 'id'>>) => {
+      const updated = await updatePlanning(id, changes);
+      setPlanning((current) =>
+        current.map((entry) => (entry.id === id ? updated : entry))
+      );
+    },
+    []
+  );
+
+  const handleDeletePlanning = useCallback(async (id: number) => {
+    await deletePlanning(id);
+    setPlanning((current) => current.filter((entry) => entry.id !== id));
+  }, []);
+
+  const handleUpdateCourse = useCallback(
+    async (id: number, changes: Partial<Omit<Livraison, 'id'>>) => {
+      const updated = await updateLivraison(id, changes);
+      setLivraisons((current) =>
+        current.map((entry) => (entry.id === id ? updated : entry))
+      );
+    },
+    []
+  );
+
+  const handleDeleteCourse = useCallback(async (id: number) => {
+    await deleteLivraison(id);
+    setLivraisons((current) => current.filter((entry) => entry.id !== id));
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -496,6 +534,17 @@ export function App() {
                   runs={runs}
                   hideAmounts={hideAmounts}
                   onAddPlanning={handleAddPlanning}
+                  onUpdatePlanning={handleUpdatePlanning}
+                  onDeletePlanning={handleDeletePlanning}
+                />
+              )}
+
+              {activeTab === 'courses' && (
+                <CoursesView
+                  livraisons={livraisons}
+                  hideAmounts={hideAmounts}
+                  onUpdateCourse={handleUpdateCourse}
+                  onDeleteCourse={handleDeleteCourse}
                 />
               )}
 

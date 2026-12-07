@@ -53,6 +53,17 @@ export async function updateLivraison(
   return data as Livraison;
 }
 
+export async function deleteLivraison(id: number): Promise<void> {
+  const { error } = await supabase
+    .from('livraisons')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .single();
+
+  if (error) throw error;
+}
+
 export async function insertPlanning(
   entry: Omit<PlanningEntry, 'id'>
 ): Promise<PlanningEntry> {
@@ -64,6 +75,32 @@ export async function insertPlanning(
 
   if (error) throw error;
   return data as PlanningEntry;
+}
+
+export async function updatePlanning(
+  id: number,
+  changes: Partial<Omit<PlanningEntry, 'id'>>
+): Promise<PlanningEntry> {
+  const { data, error } = await supabase
+    .from('planning')
+    .update(changes)
+    .eq('id', id)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data as PlanningEntry;
+}
+
+export async function deletePlanning(id: number): Promise<void> {
+  const { error } = await supabase
+    .from('planning')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .single();
+
+  if (error) throw error;
 }
 
 export async function fetchAllLivraisons(): Promise<Livraison[]> {

@@ -29,6 +29,7 @@ export function CommandPalette({
     { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
     { id: 'analytics', label: 'Analytics', icon: 'analytics' },
     { id: 'planning', label: 'Planning', icon: 'planning' },
+    { id: 'courses', label: 'Courses', icon: 'courses' },
     { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
     { id: 'map', label: 'Carte', icon: 'map' },
   ];

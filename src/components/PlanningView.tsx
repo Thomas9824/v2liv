@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { DeliveryRun, PlanningEntry } from '../types/database';
 import {
   HOURLY_BASE_RATE,
@@ -21,6 +21,12 @@ import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from './ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -34,6 +40,11 @@ interface PlanningViewProps {
   runs: DeliveryRun[];
   hideAmounts: boolean;
   onAddPlanning: (entry: Omit<PlanningEntry, 'id'>) => Promise<void>;
+  onUpdatePlanning: (
+    id: number,
+    changes: Partial<Omit<PlanningEntry, 'id'>>
+  ) => Promise<void>;
+  onDeletePlanning: (id: number) => Promise<void>;
 }
 
 export function PlanningView({
@@ -41,6 +52,8 @@ export function PlanningView({
   runs,
   hideAmounts,
   onAddPlanning,
+  onUpdatePlanning,
+  onDeletePlanning,
 }: PlanningViewProps) {
   const [filterType, setFilterType] = useState<'ALL' | 'Semaine' | 'Week-End'>('ALL');
   const [newDate, setNewDate] = useState('');
@@ -48,6 +61,42 @@ export function PlanningView({
   const [newHours, setNewHours] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<PlanningEntry | null>(null);
+  const [dialogMode, setDialogMode] = useState<'edit' | 'delete'>('edit');
+  const [editDate, setEditDate] = useState('');
+  const [editType, setEditType] = useState<'Semaine' | 'Week-End'>('Semaine');
+  const [editHours, setEditHours] = useState('');
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [savingDialog, setSavingDialog] = useState(false);
+
+  const dateToInputValue = (date: string) => {
+    const parsed = parseFrenchDate(date);
+    if (!parsed) return '';
+    const year = parsed.getFullYear();
+    const month = String(parsed.getMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const inputValueToDate = (value: string) => {
+    const [year, month, day] = value.split('-');
+    return `${day}/${month}/${year}`;
+  };
+
+  const openEditDialog = (entry: PlanningEntry) => {
+    setDialogMode('edit');
+    setSelectedEntry(entry);
+    setEditDate(dateToInputValue(entry.Date));
+    setEditType(entry.TYPE.toLowerCase().includes('week') ? 'Week-End' : 'Semaine');
+    setEditHours(String(entry.Heure));
+    setDialogError(null);
+  };
+
+  const openDeleteDialog = (entry: PlanningEntry) => {
+    setDialogMode('delete');
+    setSelectedEntry(entry);
+    setDialogError(null);
+  };
 
   const statsByDate = useMemo(() => {
     const map = new Map<string, { revenue: number; runs: number; orders: number }>();
@@ -98,8 +147,7 @@ export function PlanningView({
       return;
     }
 
-    const [year, month, day] = newDate.split('-');
-    const date = `${day}/${month}/${year}`;
+    const date = inputValueToDate(newDate);
     if (
       planning.some(
         (entry) =>
@@ -126,6 +174,76 @@ export function PlanningView({
       );
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleUpdatePlanning = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+    if (!selectedEntry) return;
+
+    const hours = Number(editHours.replace(',', '.'));
+    if (!editDate || !Number.isFinite(hours) || hours <= 0 || hours > 24) {
+      setDialogError('Indiquez une date et une durée comprise entre 0 et 24 heures.');
+      return;
+    }
+
+    const date = inputValueToDate(editDate);
+    const hasChanged =
+      date !== selectedEntry.Date ||
+      editType !== selectedEntry.TYPE ||
+      hours !== Number(selectedEntry.Heure);
+    if (
+      hasChanged &&
+      planning.some(
+        (entry) =>
+          entry.id !== selectedEntry.id &&
+          entry.Date === date &&
+          entry.TYPE === editType &&
+          Number(entry.Heure) === hours
+      )
+    ) {
+      setDialogError('Ce créneau existe déjà dans le planning.');
+      return;
+    }
+
+    setSavingDialog(true);
+    setDialogError(null);
+    try {
+      await onUpdatePlanning(selectedEntry.id, {
+        Date: date,
+        TYPE: editType,
+        Heure: hours,
+      });
+      setSelectedEntry(null);
+    } catch (error) {
+      setDialogError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible de modifier ce shift.'
+      );
+    } finally {
+      setSavingDialog(false);
+    }
+  };
+
+  const handleDeletePlanning = async () => {
+    if (!selectedEntry) return;
+
+    setSavingDialog(true);
+    setDialogError(null);
+    try {
+      await onDeletePlanning(selectedEntry.id);
+      setSelectedEntry(null);
+    } catch (error) {
+      setDialogError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible de supprimer ce shift.'
+      );
+    } finally {
+      setSavingDialog(false);
     }
   };
 
@@ -299,12 +417,34 @@ export function PlanningView({
                       </p>
                     </div>
                   </div>
+                  <div className="mt-3 flex gap-2 border-t border-zinc-950/[0.07] pt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-10 flex-1"
+                      onClick={() => openEditDialog(entry)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Modifier
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-10 flex-1 text-[var(--accent-hot)] hover:bg-[var(--accent-hot-soft)]"
+                      onClick={() => openDeleteDialog(entry)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Supprimer
+                    </Button>
+                  </div>
                 </article>
               );
             })}
           </div>
           <div className="hidden sm:block">
-          <Table>
+          <Table className="min-w-[760px]">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Date</TableHead>
@@ -314,6 +454,7 @@ export function PlanningView({
                 <TableHead className="text-right">Courses</TableHead>
                 <TableHead className="text-right">Total jour</TableHead>
                 <TableHead className="text-right pr-5">Taux horaire</TableHead>
+                <TableHead className="text-right pr-5">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -377,6 +518,31 @@ export function PlanningView({
                         </Badge>
                       )}
                     </TableCell>
+                    <TableCell className="pr-5 text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title="Modifier le shift"
+                          aria-label={`Modifier le shift du ${p.Date}`}
+                          onClick={() => openEditDialog(p)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-[var(--accent-hot)] hover:bg-[var(--accent-hot-soft)]"
+                          title="Supprimer le shift"
+                          aria-label={`Supprimer le shift du ${p.Date}`}
+                          onClick={() => openDeleteDialog(p)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -385,6 +551,135 @@ export function PlanningView({
           </div>
         </CardContent>
       </Card>
+
+      <Dialog
+        open={selectedEntry !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingDialog) {
+            setSelectedEntry(null);
+            setDialogError(null);
+          }
+        }}
+      >
+        <DialogContent className="left-3 right-3 top-1/2 max-h-[calc(100dvh-2rem)] w-auto max-w-none translate-x-0 -translate-y-1/2 overflow-y-auto p-4 sm:left-[50%] sm:right-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:p-5">
+          {selectedEntry && dialogMode === 'edit' && (
+            <form onSubmit={handleUpdatePlanning} className="space-y-4">
+              <div>
+                <DialogTitle>Modifier le shift</DialogTitle>
+                <DialogDescription className="mt-1">
+                  Modifiez la date, le type ou la durée de ce créneau.
+                </DialogDescription>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
+                  Date
+                  <Input
+                    type="date"
+                    required
+                    value={editDate}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setEditDate(value);
+                      if (value) {
+                        const weekday = new Date(`${value}T12:00:00`).getDay();
+                        setEditType(
+                          weekday === 0 || weekday === 6 ? 'Week-End' : 'Semaine'
+                        );
+                      }
+                    }}
+                  />
+                </label>
+                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
+                  Type
+                  <Select
+                    value={editType}
+                    onValueChange={(value) =>
+                      setEditType(value === 'Week-End' ? 'Week-End' : 'Semaine')
+                    }
+                  >
+                    <SelectTrigger aria-label="Type du shift" className="h-11 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Semaine">Semaine</SelectItem>
+                      <SelectItem value="Week-End">Week-End</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500 sm:col-span-2">
+                  Durée (heures)
+                  <Input
+                    type="number"
+                    min="0.25"
+                    max="24"
+                    step="0.25"
+                    required
+                    inputMode="decimal"
+                    value={editHours}
+                    onChange={(event) => setEditHours(event.target.value)}
+                  />
+                </label>
+              </div>
+              {dialogError && (
+                <p role="alert" className="text-xs text-red-700">
+                  {dialogError}
+                </p>
+              )}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={savingDialog}
+                  onClick={() => setSelectedEntry(null)}
+                  className="h-11 sm:h-8"
+                >
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={savingDialog} className="h-11 sm:h-8">
+                  {savingDialog ? 'Enregistrement…' : 'Enregistrer'}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {selectedEntry && dialogMode === 'delete' && (
+            <div className="space-y-4">
+              <div>
+                <DialogTitle>Supprimer ce shift ?</DialogTitle>
+                <DialogDescription className="mt-1">
+                  Le shift du {selectedEntry.Date} sera retiré du planning. Les courses
+                  déjà enregistrées pour cette date resteront intactes.
+                </DialogDescription>
+              </div>
+              {dialogError && (
+                <p role="alert" className="text-xs text-red-700">
+                  {dialogError}
+                </p>
+              )}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={savingDialog}
+                  onClick={() => setSelectedEntry(null)}
+                  className="h-11 sm:h-8"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 border-red-200 text-red-700 hover:bg-red-50 sm:h-8"
+                  disabled={savingDialog}
+                  onClick={handleDeletePlanning}
+                >
+                  {savingDialog ? 'Suppression…' : 'Supprimer le shift'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -5,6 +5,7 @@ export type GeometricMarkIcon =
   | 'dashboard'
   | 'analytics'
   | 'planning'
+  | 'courses'
   | 'restaurants'
   | 'map'
   | 'settings'
@@ -19,6 +20,7 @@ const ICON_PATTERNS: Record<GeometricMarkIcon, readonly string[]> = {
   dashboard: ['11011', '11011', '00000', '11011', '11011'],
   analytics: ['00001', '00001', '00101', '00101', '10101'],
   planning: ['01010', '11111', '10101', '10101', '11111'],
+  courses: ['00100', '01110', '11111', '00100', '00100'],
   restaurants: ['01110', '10001', '10101', '10001', '01110'],
   map: ['01110', '10001', '10101', '01110', '00100'],
   settings: ['00100', '10101', '01110', '10101', '00100'],
