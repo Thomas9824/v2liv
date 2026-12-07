@@ -35,6 +35,19 @@ import {
 } from './ui/select';
 import { GeometricMark } from './ui/geometric-mark';
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return fallback;
+}
+
 interface PlanningViewProps {
   planning: PlanningEntry[];
   runs: DeliveryRun[];
@@ -168,9 +181,7 @@ export function PlanningView({
       setNewHours('');
     } catch (error) {
       setCreateError(
-        error instanceof Error
-          ? error.message
-          : 'Impossible d’ajouter ce créneau au planning.'
+        getErrorMessage(error, 'Impossible d’ajouter ce créneau au planning.')
       );
     } finally {
       setCreating(false);
@@ -218,11 +229,7 @@ export function PlanningView({
       });
       setSelectedEntry(null);
     } catch (error) {
-      setDialogError(
-        error instanceof Error
-          ? error.message
-          : 'Impossible de modifier ce shift.'
-      );
+      setDialogError(getErrorMessage(error, 'Impossible de modifier ce shift.'));
     } finally {
       setSavingDialog(false);
     }
@@ -237,11 +244,7 @@ export function PlanningView({
       await onDeletePlanning(selectedEntry.id);
       setSelectedEntry(null);
     } catch (error) {
-      setDialogError(
-        error instanceof Error
-          ? error.message
-          : 'Impossible de supprimer ce shift.'
-      );
+      setDialogError(getErrorMessage(error, 'Impossible de supprimer ce shift.'));
     } finally {
       setSavingDialog(false);
     }

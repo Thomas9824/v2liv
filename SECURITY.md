@@ -15,7 +15,7 @@ Complete these steps before relying on the login screen to protect production da
    ```
 
    This claim must only be changed by a trusted Supabase administrator. Never set it from browser code or user-editable metadata. Sign out and back in after changing it so the JWT is refreshed.
-4. Run [`supabase/SECURITY.sql`](./supabase/SECURITY.sql) in the Supabase SQL Editor. It removes table grants from `anon` and `authenticated`, grants the app's minimum required operations to `authenticated`, enables and forces RLS, and adds an owner-only restrictive policy to `livraisons`, `planning`, and `geocode_cache`.
+4. Run [`supabase/SECURITY.sql`](./supabase/SECURITY.sql) in the Supabase SQL Editor. It removes table grants from `anon` and `authenticated`, grants the app's required read, insert, update, and delete operations to `authenticated` on `livraisons` and `planning`, enables and forces RLS, and adds an owner-only restrictive policy to `livraisons`, `planning`, and `geocode_cache`. Re-run this script after updating it so the database receives the current grants.
 5. Test that a signed-out request cannot read any of those tables, the owner can use the app, and a different authenticated account cannot read or modify rows.
 
 This policy is intentionally for a **single owner account**. If the app is later shared with multiple users, add row ownership columns and per-user policies before granting them access.

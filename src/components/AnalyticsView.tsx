@@ -55,20 +55,28 @@ export function AnalyticsView({
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
 
   const { realized } = useMemo(() => splitPlanningByDate(planning), [planning]);
+  const courseDates = useMemo(
+    () => new Set(runs.map((run) => run.date)),
+    [runs]
+  );
+  const realizedCourseShifts = useMemo(
+    () => realized.filter((shift) => courseDates.has(shift.Date)),
+    [realized, courseDates]
+  );
 
   const periodSummaries = useMemo(
-    () => buildPeriodSummaries(runs, realized, granularity),
-    [runs, realized, granularity]
+    () => buildPeriodSummaries(runs, realizedCourseShifts, granularity),
+    [runs, realizedCourseShifts, granularity]
   );
 
   const daySummaries = useMemo(
-    () => buildPeriodSummaries(runs, realized, 'day'),
-    [runs, realized]
+    () => buildPeriodSummaries(runs, realizedCourseShifts, 'day'),
+    [runs, realizedCourseShifts]
   );
 
   const weekdayStats = useMemo(
-    () => buildWeekdayStats(runs, realized),
-    [runs, realized]
+    () => buildWeekdayStats(runs, realizedCourseShifts),
+    [runs, realizedCourseShifts]
   );
 
   const records = useMemo(

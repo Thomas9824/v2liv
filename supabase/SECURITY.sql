@@ -8,7 +8,7 @@ REVOKE ALL PRIVILEGES ON TABLE
   public.geocode_cache
 FROM PUBLIC, anon, authenticated;
 
-GRANT SELECT, INSERT, UPDATE ON TABLE
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.livraisons,
   public.planning
 TO authenticated;
