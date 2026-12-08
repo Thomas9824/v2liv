@@ -48,7 +48,7 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
           <p className="eyebrow mt-5">Espace sécurisé</p>
           <CardTitle className="mt-2 text-base">V2Liv — espace privé</CardTitle>
           <p className="mt-1 text-xs text-zinc-500">
-            Connectez-vous avec le compte autorisé.
+            Connectez-vous avec votre compte V2Liv personnel.
           </p>
         </CardHeader>
         <CardContent className="space-y-4 pb-6">
@@ -89,8 +89,8 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
             </Button>
           </form>
           <p className="border-t border-zinc-950/[0.07] pt-3 text-center text-[11px] leading-relaxed text-zinc-500">
-            L’inscription publique est désactivée. Les comptes sont créés par
-            l’administrateur Supabase.
+            Chaque compte dispose de ses propres données. Les comptes sont
+            créés par l’administrateur Supabase.
           </p>
         </CardContent>
       </Card>

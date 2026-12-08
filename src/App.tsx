@@ -96,6 +96,7 @@ export function App() {
     }
   });
   const [session, setSession] = useState<Session | null>(null);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -106,6 +107,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const dataRequestId = useRef(0);
   const mobileActionsRef = useRef<HTMLDetailsElement | null>(null);
+  const authenticatedUserId = session?.user.id;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -174,7 +176,13 @@ export function App() {
   }, []);
 
   const loadData = useCallback(async () => {
+    if (!authenticatedUserId) {
+      setLoading(false);
+      return;
+    }
+
     const requestId = ++dataRequestId.current;
+    const requestUserId = authenticatedUserId;
     setLoading(true);
     setError(null);
     try {
@@ -197,30 +205,31 @@ export function App() {
             : 'Impossible de charger les données Supabase.';
       setError(msg);
     } finally {
-      if (requestId === dataRequestId.current) setLoading(false);
+      if (requestId === dataRequestId.current) {
+        setLoadedUserId(requestUserId);
+        setLoading(false);
+      }
     }
-  }, []);
-
-  const authenticatedUserId = session?.user.id;
-  const hasOwnerAccess =
-    session?.user.app_metadata?.v2liv_role === 'owner';
+  }, [authenticatedUserId]);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!authenticatedUserId || !hasOwnerAccess) {
-      dataRequestId.current += 1;
-      setLivraisons([]);
-      setPlanning([]);
-      setGeocodeCache([]);
-      setError(null);
-      setImportOpen(false);
-      setSearchOpen(false);
-      setActiveTab('dashboard');
+    dataRequestId.current += 1;
+    setLoadedUserId(null);
+    setLivraisons([]);
+    setPlanning([]);
+    setGeocodeCache([]);
+    setError(null);
+    setImportOpen(false);
+    setSearchOpen(false);
+    setActiveTab('dashboard');
+
+    if (!authenticatedUserId) {
       setLoading(false);
       return;
     }
     void loadData();
-  }, [authLoading, authenticatedUserId, hasOwnerAccess, loadData]);
+  }, [authLoading, authenticatedUserId, loadData]);
 
   const handleSignOut = async () => {
     setError(null);
@@ -315,31 +324,13 @@ export function App() {
 
   if (!session) return <AuthScreen initialError={authError} />;
 
-  if (!hasOwnerAccess) {
+  if (loadedUserId !== session.user.id) {
     return (
-      <main className="app-shell relative flex min-h-[100svh] items-center justify-center overflow-hidden px-4 py-8">
-        <div className="app-grain" aria-hidden="true" />
+      <main className="app-shell relative flex min-h-[100svh] items-center justify-center px-4">
         <Card className="relative z-10 w-full max-w-sm">
-          <CardHeader className="items-center text-center">
-            <div className="accent-panel flex h-10 w-10 items-center justify-center font-mono text-xs font-bold">
-              06
-            </div>
-            <CardTitle className="mt-3">Accès non autorisé</CardTitle>
-            <p className="mt-1 text-xs text-zinc-500">
-              Ce compte n’a pas le rôle propriétaire V2Liv.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {error && (
-              <p role="alert" className="text-xs text-red-700">{error}</p>
-            )}
-            <Button
-              variant="outline"
-              onClick={handleSignOut}
-              className="w-full"
-            >
-              Se déconnecter
-            </Button>
+          <CardContent className="flex items-center gap-3 p-5 text-sm text-zinc-600">
+            <span className="brand-wordmark">V2LIV</span>
+            Chargement de vos données…
           </CardContent>
         </Card>
       </main>

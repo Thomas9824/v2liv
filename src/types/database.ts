@@ -1,5 +1,6 @@
 export interface Livraison {
   id: number;
+  user_id?: string;
   Date: string;
   'Code Course': string | null;
   Restaurant: string | null;
@@ -15,12 +16,14 @@ export interface Livraison {
 
 export interface PlanningEntry {
   id: number;
+  user_id?: string;
   Date: string;
   Heure: number;
   TYPE: string;
 }
 
 export interface GeocodeCache {
+  user_id?: string;
   adresse: string;
   lat: number;
   lng: number;

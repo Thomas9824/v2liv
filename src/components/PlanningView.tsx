@@ -7,6 +7,10 @@ import {
   formatNumber,
   parseFrenchDate,
 } from '../lib/analytics';
+import {
+  getPlanningDuration,
+  getPlanningDurationParts,
+} from '../lib/planningDuration';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import {
@@ -60,6 +64,68 @@ interface PlanningViewProps {
   onDeletePlanning: (id: number) => Promise<void>;
 }
 
+interface DurationFieldsProps {
+  hours: string;
+  minutes: string;
+  onHoursChange: (value: string) => void;
+  onMinutesChange: (value: string) => void;
+  label: string;
+}
+
+function DurationFields({
+  hours,
+  minutes,
+  onHoursChange,
+  onMinutesChange,
+  label,
+}: DurationFieldsProps) {
+  const minuteOptions =
+    hours === '12'
+      ? [0]
+      : Array.from({ length: 12 }, (_, index) => index * 5);
+
+  return (
+    <>
+      <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+        Heures
+        <Select value={hours} onValueChange={onHoursChange}>
+          <SelectTrigger
+            aria-label={`Heures ${label}`}
+            className="h-11 w-full sm:h-8"
+          >
+            <SelectValue placeholder="Heures" />
+          </SelectTrigger>
+          <SelectContent>
+            {Array.from({ length: 13 }, (_, value) => (
+              <SelectItem key={value} value={String(value)}>
+                {value} h
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+        Minutes
+        <Select value={minutes} onValueChange={onMinutesChange}>
+          <SelectTrigger
+            aria-label={`Minutes ${label}`}
+            className="h-11 w-full sm:h-8"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {minuteOptions.map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {String(value).padStart(2, '0')} min
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+    </>
+  );
+}
+
 export function PlanningView({
   planning,
   runs,
@@ -72,6 +138,7 @@ export function PlanningView({
   const [newDate, setNewDate] = useState('');
   const [newType, setNewType] = useState<'Semaine' | 'Week-End'>('Semaine');
   const [newHours, setNewHours] = useState('');
+  const [newMinutes, setNewMinutes] = useState('0');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<PlanningEntry | null>(null);
@@ -79,6 +146,7 @@ export function PlanningView({
   const [editDate, setEditDate] = useState('');
   const [editType, setEditType] = useState<'Semaine' | 'Week-End'>('Semaine');
   const [editHours, setEditHours] = useState('');
+  const [editMinutes, setEditMinutes] = useState('0');
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [savingDialog, setSavingDialog] = useState(false);
 
@@ -101,7 +169,9 @@ export function PlanningView({
     setSelectedEntry(entry);
     setEditDate(dateToInputValue(entry.Date));
     setEditType(entry.TYPE.toLowerCase().includes('week') ? 'Week-End' : 'Semaine');
-    setEditHours(String(entry.Heure));
+    const durationParts = getPlanningDurationParts(Number(entry.Heure));
+    setEditHours(durationParts.hours);
+    setEditMinutes(durationParts.minutes);
     setDialogError(null);
   };
 
@@ -154,9 +224,11 @@ export function PlanningView({
 
   const handleAddPlanning = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const hours = Number(newHours.replace(',', '.'));
-    if (!newDate || !Number.isFinite(hours) || hours <= 0 || hours > 24) {
-      setCreateError('Indiquez une date et une durée comprise entre 0 et 24 heures.');
+    const duration = getPlanningDuration(newHours, newMinutes);
+    if (!newDate || !duration) {
+      setCreateError(
+        'Indiquez une date et une durée par pas de 5 minutes, supérieure à 0 et limitée à 12 heures.'
+      );
       return;
     }
 
@@ -166,7 +238,7 @@ export function PlanningView({
         (entry) =>
           entry.Date === date &&
           entry.TYPE === newType &&
-          Number(entry.Heure) === hours
+          Math.round(Number(entry.Heure) * 60) === duration.minutes
       )
     ) {
       setCreateError('Ce créneau existe déjà dans le planning.');
@@ -176,9 +248,14 @@ export function PlanningView({
     setCreating(true);
     setCreateError(null);
     try {
-      await onAddPlanning({ Date: date, TYPE: newType, Heure: hours });
+      await onAddPlanning({
+        Date: date,
+        TYPE: newType,
+        Heure: duration.decimalHours,
+      });
       setNewDate('');
       setNewHours('');
+      setNewMinutes('0');
     } catch (error) {
       setCreateError(
         getErrorMessage(error, 'Impossible d’ajouter ce créneau au planning.')
@@ -194,9 +271,11 @@ export function PlanningView({
     event.preventDefault();
     if (!selectedEntry) return;
 
-    const hours = Number(editHours.replace(',', '.'));
-    if (!editDate || !Number.isFinite(hours) || hours <= 0 || hours > 24) {
-      setDialogError('Indiquez une date et une durée comprise entre 0 et 24 heures.');
+    const duration = getPlanningDuration(editHours, editMinutes);
+    if (!editDate || !duration) {
+      setDialogError(
+        'Indiquez une date et une durée par pas de 5 minutes, supérieure à 0 et limitée à 12 heures.'
+      );
       return;
     }
 
@@ -204,7 +283,7 @@ export function PlanningView({
     const hasChanged =
       date !== selectedEntry.Date ||
       editType !== selectedEntry.TYPE ||
-      hours !== Number(selectedEntry.Heure);
+      duration.minutes !== Math.round(Number(selectedEntry.Heure) * 60);
     if (
       hasChanged &&
       planning.some(
@@ -212,7 +291,7 @@ export function PlanningView({
           entry.id !== selectedEntry.id &&
           entry.Date === date &&
           entry.TYPE === editType &&
-          Number(entry.Heure) === hours
+          Math.round(Number(entry.Heure) * 60) === duration.minutes
       )
     ) {
       setDialogError('Ce créneau existe déjà dans le planning.');
@@ -225,7 +304,7 @@ export function PlanningView({
       await onUpdatePlanning(selectedEntry.id, {
         Date: date,
         TYPE: editType,
-        Heure: hours,
+        Heure: duration.decimalHours,
       });
       setSelectedEntry(null);
     } catch (error) {
@@ -259,13 +338,13 @@ export function PlanningView({
             <CardTitle>Ajouter un créneau</CardTitle>
           </div>
           <p className="text-xs text-zinc-500">
-            Enregistre la date, le type de journée et le nombre d’heures dans le planning.
+            Choisissez les heures et les minutes par pas de 5 ; la durée sera enregistrée en heures décimales.
           </p>
         </CardHeader>
         <CardContent>
           <form
             onSubmit={handleAddPlanning}
-            className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+            className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]"
           >
             <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
               Date
@@ -303,21 +382,21 @@ export function PlanningView({
                 </SelectContent>
               </Select>
             </label>
-            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
-              Durée (heures)
-              <Input
-                type="number"
-                min="0.25"
-                max="24"
-                step="0.25"
-                required
-                inputMode="decimal"
-                placeholder="Ex. 5,5"
-                value={newHours}
-                onChange={(event) => setNewHours(event.target.value)}
-              />
-            </label>
-            <Button type="submit" disabled={creating} className="h-11 w-full shrink-0 sm:h-8 sm:w-auto">
+            <DurationFields
+              hours={newHours}
+              minutes={newMinutes}
+              onHoursChange={(value) => {
+                setNewHours(value);
+                if (value === '12') setNewMinutes('0');
+              }}
+              onMinutesChange={setNewMinutes}
+              label="du créneau"
+            />
+            <Button
+              type="submit"
+              disabled={creating}
+              className="h-11 w-full shrink-0 sm:h-8 sm:w-auto"
+            >
               <Plus className="h-3.5 w-3.5" />
               {creating ? 'Ajout…' : 'Ajouter'}
             </Button>
@@ -609,19 +688,16 @@ export function PlanningView({
                     </SelectContent>
                   </Select>
                 </label>
-                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500 sm:col-span-2">
-                  Durée (heures)
-                  <Input
-                    type="number"
-                    min="0.25"
-                    max="24"
-                    step="0.25"
-                    required
-                    inputMode="decimal"
-                    value={editHours}
-                    onChange={(event) => setEditHours(event.target.value)}
-                  />
-                </label>
+                <DurationFields
+                  hours={editHours}
+                  minutes={editMinutes}
+                  onHoursChange={(value) => {
+                    setEditHours(value);
+                    if (value === '12') setEditMinutes('0');
+                  }}
+                  onMinutesChange={setEditMinutes}
+                  label="du shift"
+                />
               </div>
               {dialogError && (
                 <p role="alert" className="text-xs text-red-700">
