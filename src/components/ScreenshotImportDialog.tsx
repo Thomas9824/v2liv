@@ -3,9 +3,8 @@ import { LoaderCircle, Upload, X } from 'lucide-react';
 import type { Livraison } from '../types/database';
 import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import {
-  extractDate,
-  findCompleteRedCards,
-  parseScreenshotCard,
+  findRedCards,
+  parseScreenshotCards,
   type ExtractedCourse,
 } from '../lib/screenshotImport';
 import { Badge } from './ui/badge';
@@ -19,6 +18,13 @@ import {
   DialogTitle,
 } from './ui/dialog';
 import { Input } from './ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import { GeometricMark } from './ui/geometric-mark';
 
 interface ScreenshotImportDialogProps {
@@ -32,6 +38,7 @@ interface CourseFields {
   date: string;
   code: string;
   restaurant: string;
+  type: ExtractedCourse['type'];
   restaurantAddress: string;
   deliveryAddress: string;
   gain: string;
@@ -48,6 +55,12 @@ interface CourseReview {
   selected: boolean;
   replaceExisting: boolean;
 }
+
+const COURSE_TYPE_RANK: Record<ExtractedCourse['type'], number> = {
+  Simple: 1,
+  Double: 2,
+  Triple: 3,
+};
 
 function normalizeCode(code: string | null): string {
   return (code ?? '').replace(/\s+/g, '').toUpperCase();
@@ -81,6 +94,13 @@ function isValidFrenchDate(value: string): boolean {
     date.getMonth() === month - 1 &&
     date.getDate() === day
   );
+}
+
+function formatSelectedDate(value: string): string | null {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = `${match[3]}/${match[2]}/${match[1]}`;
+  return isValidFrenchDate(date) ? date : null;
 }
 
 function formatAmount(value: number | null | undefined): string {
@@ -131,10 +151,15 @@ function resolveReviewMatch(
         review.fields.deliveryAddress ||
         existing['Adresse livraison'] ||
         '',
-      gain: review.fields.gain || formatAmount(existing['Gain réel (€)']),
+      gain:
+        review.fields.gain ||
+        formatAmount(existing['Gain affiché (€)'] ?? existing['Gain réel (€)']),
       distance:
         review.fields.distance ||
-        formatAmount(existing['Distance réelle (km)']),
+        formatAmount(
+          existing['Distance affichée (km)'] ??
+            existing['Distance réelle (km)']
+        ),
     },
   };
 }
@@ -183,6 +208,7 @@ function getDifferences(
   };
 
   compareText('Restaurant', review.fields.restaurant, existing.Restaurant);
+  compareText('Type', review.fields.type, existing.Type);
   compareText(
     'Adresse restaurant',
     review.fields.restaurantAddress,
@@ -195,7 +221,8 @@ function getDifferences(
   );
 
   const gain = toNumber(review.fields.gain);
-  const storedGain = existing['Gain réel (€)'];
+  const storedGain =
+    existing['Gain affiché (€)'] ?? existing['Gain réel (€)'];
   if (
     gain !== null &&
     storedGain !== null &&
@@ -206,7 +233,9 @@ function getDifferences(
   }
 
   const distance = toNumber(review.fields.distance);
-  const storedDistance = existing['Distance réelle (km)'];
+  const storedDistance =
+    existing['Distance affichée (km)'] ??
+    existing['Distance réelle (km)'];
   if (
     distance !== null &&
     storedDistance !== null &&
@@ -259,6 +288,7 @@ function getChanges(
   setString('date', 'Date');
   setString('code', 'Code Course');
   setString('restaurant', 'Restaurant');
+  setString('type', 'Type');
   setString('restaurantAddress', 'Adresse restaurant');
   setString('deliveryAddress', 'Adresse livraison');
   setNumber('gain', ['Gain réel (€)', 'Gain affiché (€)']);
@@ -276,7 +306,7 @@ function makeNewDelivery(review: CourseReview): Omit<Livraison, 'id'> {
     Date: review.fields.date.trim(),
     'Code Course': review.fields.code.trim().toUpperCase(),
     Restaurant: review.fields.restaurant.trim() || null,
-    Type: null,
+    Type: review.fields.type,
     'Gain réel (€)': gain,
     'Distance réelle (km)': distance,
     'Gain affiché (€)': gain,
@@ -303,12 +333,13 @@ export function ScreenshotImportDialog({
 }: ScreenshotImportDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [selectedDate, setSelectedDate] = useState('');
   const [reviews, setReviews] = useState<CourseReview[]>([]);
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
   const [unreadableCards, setUnreadableCards] = useState(0);
-  const [noCompleteCards, setNoCompleteCards] = useState<string[]>([]);
+  const [noCards, setNoCards] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -355,12 +386,17 @@ export function ScreenshotImportDialog({
   };
 
   const processImages = async () => {
+    const batchDate = formatSelectedDate(selectedDate);
     if (files.length === 0) return;
+    if (!batchDate) {
+      setError('Choisissez une date valide pour toutes les captures.');
+      return;
+    }
     setProcessing(true);
     setProgress('Initialisation de la reconnaissance locale…');
     setReviews([]);
     setUnreadableCards(0);
-    setNoCompleteCards([]);
+    setNoCards([]);
     setError(null);
     setMessage(null);
 
@@ -369,17 +405,13 @@ export function ScreenshotImportDialog({
       { course: ExtractedCourse; sources: Set<string> }
     >();
     let failedCards = 0;
-    let undatedCardIndex = 0;
     const emptyImages: string[] = [];
     let worker:
-      | {
-          recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>;
-          terminate: () => Promise<unknown>;
-        }
+      | Awaited<ReturnType<typeof import('tesseract.js').createWorker>>
       | undefined;
 
     try {
-      const { createWorker } = await import('tesseract.js');
+      const { createWorker, PSM } = await import('tesseract.js');
       worker = await createWorker('fra+eng', undefined, {
         logger: (event) => {
           if (event.status === 'loading language traineddata') {
@@ -387,68 +419,42 @@ export function ScreenshotImportDialog({
           }
         },
       });
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        preserve_interword_spaces: '1',
+      });
 
       for (const [fileIndex, file] of files.entries()) {
         setProgress(`Analyse de l’image ${fileIndex + 1}/${files.length} : ${file.name}`);
-        const cards = await findCompleteRedCards(file);
+        const cards = await findRedCards(file);
         if (cards.length === 0) {
           emptyImages.push(file.name);
           continue;
         }
 
-        const bitmap = await createImageBitmap(file);
-        try {
-          const sourceCanvas = document.createElement('canvas');
-          sourceCanvas.width = bitmap.width;
-          sourceCanvas.height = bitmap.height;
-          const sourceContext = sourceCanvas.getContext('2d');
-          if (!sourceContext) throw new Error(`Impossible de lire ${file.name}.`);
-          sourceContext.drawImage(bitmap, 0, 0);
+        for (const [cardIndex, card] of cards.entries()) {
+          setProgress(
+            `Lecture de l’image ${fileIndex + 1}/${files.length}, carte ${cardIndex + 1}/${cards.length}`
+          );
+          const text = (await worker.recognize(card.canvas)).data.text;
+          const courses = parseScreenshotCards(text, batchDate);
+          if (courses.length === 0) {
+            failedCards += 1;
+            continue;
+          }
 
-          let previousEnd = 0;
-          for (const [cardIndex, card] of cards.entries()) {
-            let visibleDate: string | null = null;
-            const gapStart = Math.max(previousEnd, card.startY - 300);
-            const gapHeight = card.startY - gapStart;
-            if (gapHeight >= 55) {
-              const gap = document.createElement('canvas');
-              gap.width = sourceCanvas.width;
-              gap.height = gapHeight;
-              const gapContext = gap.getContext('2d');
-              if (!gapContext) throw new Error('Impossible de lire la date de la capture.');
-              gapContext.drawImage(
-                sourceCanvas,
-                0,
-                gapStart,
-                sourceCanvas.width,
-                gapHeight,
-                0,
-                0,
-                gap.width,
-                gap.height
-              );
-              const gapText = (await worker.recognize(gap)).data.text;
-              visibleDate = extractDate(gapText);
-            }
-
-            setProgress(
-              `Lecture de l’image ${fileIndex + 1}/${files.length}, carte ${cardIndex + 1}/${cards.length}`
-            );
-            const text = (await worker.recognize(card.canvas)).data.text;
-            const course = parseScreenshotCard(text, visibleDate);
-            if (!course) {
-              failedCards += 1;
-              previousEnd = card.endY;
-              continue;
-            }
-
+          for (const course of courses) {
             const normalizedCode = normalizeCode(course.code);
-            const identity = course.date
-              ? deliveryIdentity(normalizedCode, course.date)
-              : JSON.stringify([normalizedCode, null, undatedCardIndex++]);
+            const identity = deliveryIdentity(normalizedCode, batchDate);
             const duplicate = byIdentity.get(identity);
             if (duplicate) {
               duplicate.sources.add(file.name);
+              if (
+                COURSE_TYPE_RANK[course.type] >
+                COURSE_TYPE_RANK[duplicate.course.type]
+              ) {
+                duplicate.course.type = course.type;
+              }
               for (const key of [
                 'date',
                 'restaurant',
@@ -472,10 +478,7 @@ export function ScreenshotImportDialog({
                 sources: new Set([file.name]),
               });
             }
-            previousEnd = card.endY;
           }
-        } finally {
-          bitmap.close();
         }
       }
 
@@ -487,6 +490,7 @@ export function ScreenshotImportDialog({
             date: course.date || '',
             code: course.code,
             restaurant: course.restaurant,
+            type: course.type,
             restaurantAddress: course.restaurantAddress,
             deliveryAddress: course.deliveryAddress,
             gain: formatAmount(course.gain),
@@ -510,10 +514,10 @@ export function ScreenshotImportDialog({
 
       setReviews(parsed);
       setUnreadableCards(failedCards);
-      setNoCompleteCards(emptyImages);
+      setNoCards(emptyImages);
       setProgress('');
       if (parsed.length === 0) {
-        setMessage('Aucune carte complète avec un code de course lisible.');
+        setMessage('Aucune course avec un code lisible.');
       }
     } catch (caught) {
       setError(`La lecture des images a échoué : ${errorMessage(caught)}`);
@@ -532,13 +536,13 @@ export function ScreenshotImportDialog({
     const duplicateIds = getDuplicateReviewIds(selected);
     if (selected.some((review) => review.ambiguous)) {
       setError(
-        'Plusieurs courses correspondent au même code et à la même date. Vérifiez le code ou la date avant l’enregistrement.'
+        'Plusieurs courses correspondent au même code et à la date sélectionnée dans la base. Vérifiez le code et les données de base.'
       );
       return;
     }
     if (duplicateIds.size > 0) {
       setError(
-        'Plusieurs lignes sélectionnées ont le même code et la même date. Gardez une seule ligne ou corrigez le code ou la date.'
+        'Plusieurs lignes sélectionnées ont le même code et la même date. Gardez une seule ligne ou corrigez le code.'
       );
       return;
     }
@@ -590,6 +594,7 @@ export function ScreenshotImportDialog({
                     ...entry.fields,
                     date: updated.Date,
                     restaurant: updated.Restaurant ?? '',
+                    type: entry.fields.type,
                     restaurantAddress: updated['Adresse restaurant'] ?? '',
                     deliveryAddress: updated['Adresse livraison'] ?? '',
                     gain: formatAmount(updated['Gain réel (€)']),
@@ -599,6 +604,7 @@ export function ScreenshotImportDialog({
                     ...entry.extracted,
                     date: updated.Date,
                     restaurant: updated.Restaurant ?? '',
+                    type: entry.fields.type,
                     restaurantAddress: updated['Adresse restaurant'] ?? '',
                     deliveryAddress: updated['Adresse livraison'] ?? '',
                     gain: updated['Gain réel (€)'] ?? null,
@@ -630,9 +636,10 @@ export function ScreenshotImportDialog({
 
   const reset = () => {
     setFiles([]);
+    setSelectedDate('');
     setReviews([]);
     setUnreadableCards(0);
-    setNoCompleteCards([]);
+    setNoCards([]);
     setProgress('');
     setMessage(null);
     setError(null);
@@ -655,10 +662,11 @@ export function ScreenshotImportDialog({
             <DialogDescription asChild>
               <p className="text-xs leading-relaxed text-zinc-500">
                 La reconnaissance s’exécute dans votre navigateur, sans envoyer les captures.
-                Seules les cartes rouges complètes sont lues ; les cartes tronquées et les
-                fichiers texte sont ignorés. Les doublons sont regroupés par code et date :
-                un même code sur des jours différents reste une course distincte. Vérifiez
-                manuellement les dates que l’OCR n’a pas reconnues.
+                Les cartes rouges visibles sont lues même si elles sont partiellement coupées ;
+                vérifiez les champs manquants avant l’enregistrement. Les fichiers texte sont
+                ignorés. Les doublons sont regroupés par code et date : un même code sur des jours
+                différents reste une course distincte. La date sélectionnée s’applique à toutes
+                les images du lot.
               </p>
             </DialogDescription>
             <DialogClose asChild>
@@ -673,6 +681,36 @@ export function ScreenshotImportDialog({
             </DialogClose>
           </CardHeader>
           <CardContent className="space-y-4">
+            <label
+              htmlFor="screenshot-batch-date"
+              className="block max-w-xs space-y-1 text-[11px] text-zinc-500"
+            >
+              Date des captures (obligatoire)
+              <Input
+                id="screenshot-batch-date"
+                type="date"
+                required
+                value={selectedDate}
+                disabled={processing || saving}
+                onChange={(event) => {
+                  const hasResults = reviews.length > 0;
+                  setSelectedDate(event.target.value);
+                  setReviews([]);
+                  setUnreadableCards(0);
+                  setNoCards([]);
+                  setProgress('');
+                  setError(null);
+                  setMessage(
+                    hasResults
+                      ? 'Date modifiée. Relancez la lecture des images.'
+                      : null
+                  );
+                }}
+              />
+              <span className="block text-[10px] text-zinc-400">
+                Cette date sera affectée à chaque course reconnue et utilisée pour éviter les doublons.
+              </span>
+            </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 ref={inputRef}
@@ -686,6 +724,8 @@ export function ScreenshotImportDialog({
                     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
                   setFiles(selected);
                   setReviews([]);
+                  setUnreadableCards(0);
+                  setNoCards([]);
                   setError(null);
                   setMessage(null);
                 }}
@@ -693,7 +733,12 @@ export function ScreenshotImportDialog({
               />
               <Button
                 onClick={processImages}
-                disabled={files.length === 0 || processing || saving}
+                disabled={
+                  files.length === 0 ||
+                  !selectedDate ||
+                  processing ||
+                  saving
+                }
                 className="h-10 w-full shrink-0 sm:w-auto"
               >
                 {processing ? (
@@ -790,7 +835,7 @@ export function ScreenshotImportDialog({
                           )}
                         </summary>
                         <div className="space-y-3 border-t border-zinc-950/[0.06] p-3">
-                          <div className="grid gap-3 sm:grid-cols-3">
+                          <div className="grid gap-3 sm:grid-cols-4">
                             <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
                               Code course
                               <Input
@@ -804,16 +849,10 @@ export function ScreenshotImportDialog({
                               />
                             </label>
                             <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
-                              Date (jj/mm/aaaa)
+                              Date du lot
                               <Input
-                                placeholder="15/11/2026"
                                 value={review.fields.date}
-                                onChange={(event) =>
-                                  updateReview(review.id, (entry) => ({
-                                    ...entry,
-                                    fields: { ...entry.fields, date: event.target.value },
-                                  }))
-                                }
+                                readOnly
                               />
                             </label>
                             <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
@@ -827,6 +866,34 @@ export function ScreenshotImportDialog({
                                   }))
                                 }
                               />
+                            </label>
+                            <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
+                              Type
+                              <Select
+                                value={review.fields.type}
+                                onValueChange={(value) => {
+                                  if (
+                                    value !== 'Simple' &&
+                                    value !== 'Double' &&
+                                    value !== 'Triple'
+                                  ) {
+                                    return;
+                                  }
+                                  updateReview(review.id, (entry) => ({
+                                    ...entry,
+                                    fields: { ...entry.fields, type: value },
+                                  }));
+                                }}
+                              >
+                                <SelectTrigger className="h-10 w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="Simple">Simple</SelectItem>
+                                  <SelectItem value="Double">Double</SelectItem>
+                                  <SelectItem value="Triple">Triple</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </label>
                           </div>
                           <div className="grid gap-3 sm:grid-cols-2">
@@ -863,7 +930,7 @@ export function ScreenshotImportDialog({
                           </div>
                           <div className="grid gap-3 sm:grid-cols-3">
                             <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
-                              Gain (€)
+                              Gain affiché (€)
                               <Input
                                 inputMode="decimal"
                                 value={review.fields.gain}
@@ -876,7 +943,7 @@ export function ScreenshotImportDialog({
                               />
                             </label>
                             <label className="space-y-1 text-[11px] text-zinc-500">
-                              Distance (km)
+                              Distance affichée (km)
                               <Input
                                 inputMode="decimal"
                                 value={review.fields.distance}
@@ -894,31 +961,39 @@ export function ScreenshotImportDialog({
                           </div>
                           {review.ambiguous && (
                             <p className="text-xs text-red-700">
-                              Plusieurs courses correspondent à ce code et à cette date. Si la date est absente ou incorrecte, corrigez-la pour distinguer les courses.
+                              Plusieurs courses correspondent à ce code et à la date sélectionnée dans la base. Vérifiez le code et les données de base.
                             </p>
                           )}
                           {hasDuplicateIdentity && (
                             <p className="text-xs text-red-700">
-                              Une autre ligne sélectionnée a le même code et le même jour. Gardez une seule ligne ou corrigez le code ou la date.
+                              Une autre ligne sélectionnée a le même code et le même jour. Gardez une seule ligne ou corrigez le code.
                             </p>
                           )}
                           {differences.length > 0 && (
-                            <label className="flex items-start gap-2 text-xs text-amber-800">
-                              <input
-                                type="checkbox"
-                                checked={review.replaceExisting}
-                                onChange={(event) =>
-                                  updateReview(review.id, (entry) => ({
-                                    ...entry,
-                                    replaceExisting: event.target.checked,
-                                  }))
-                                }
-                              />
-                              <span>
-                                Remplacer les valeurs déjà présentes qui diffèrent de la capture
-                                ({differences.map(([name]) => name).join(', ')})
-                              </span>
-                            </label>
+                            <div className="space-y-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                              <label className="flex items-start gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={review.replaceExisting}
+                                  onChange={(event) =>
+                                    updateReview(review.id, (entry) => ({
+                                      ...entry,
+                                      replaceExisting: event.target.checked,
+                                    }))
+                                  }
+                                />
+                                <span>
+                                  Remplacer en base les valeurs différentes par celles de la capture
+                                </span>
+                              </label>
+                              <ul className="ml-5 list-disc space-y-1 break-words">
+                                {differences.map(([name, captured, stored]) => (
+                                  <li key={name}>
+                                    <strong>{name} :</strong> capture « {captured} » · base « {stored} »
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
                           )}
                         </div>
                       </details>
@@ -926,12 +1001,12 @@ export function ScreenshotImportDialog({
                   })}
                 </div>
 
-                {(unreadableCards > 0 || noCompleteCards.length > 0) && (
+                {(unreadableCards > 0 || noCards.length > 0) && (
                   <p className="text-[11px] text-amber-700">
                     {unreadableCards > 0 &&
-                      `${unreadableCards} carte(s) complète(s) sans code lisible ont été ignorées. `}
-                    {noCompleteCards.length > 0 &&
-                      `${noCompleteCards.length} image(s) sans carte rouge complète ignorée(s).`}
+                      `${unreadableCards} carte(s) détectée(s) sans code lisible ont été ignorées. `}
+                    {noCards.length > 0 &&
+                      `${noCards.length} image(s) sans carte rouge détectable ignorée(s).`}
                   </p>
                 )}
 
