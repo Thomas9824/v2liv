@@ -79,6 +79,31 @@ export function findRedCardSegments(
   );
 }
 
+export function hasCompleteRedCardEdges(
+  data: Uint8ClampedArray,
+  width: number,
+  startY: number,
+  endY: number,
+  leftScan: number,
+  rightScan: number
+): boolean {
+  const middleY = Math.floor((startY + endY) / 2);
+  let left = leftScan;
+  let right = rightScan - 1;
+  while (left < right && !isCardRed(data, width, left, middleY)) left += 1;
+  while (right > left && !isCardRed(data, width, right, middleY)) right -= 1;
+  if (left === right) return false;
+
+  const cornerInset = Math.max(3, Math.round((right - left) * 0.01));
+  const hasRoundedTop =
+    !isCardRed(data, width, left + cornerInset, startY) &&
+    !isCardRed(data, width, right - cornerInset, startY);
+  const hasRoundedBottom =
+    !isCardRed(data, width, left + cornerInset, endY - 1) &&
+    !isCardRed(data, width, right - cornerInset, endY - 1);
+  return hasRoundedTop && hasRoundedBottom;
+}
+
 export async function findRedCards(file: File): Promise<ScreenshotCard[]> {
   const bitmap = await createImageBitmap(file);
   try {
@@ -99,25 +124,18 @@ export async function findRedCards(file: File): Promise<ScreenshotCard[]> {
       canvas.height
     )) {
       const { startY: top, endY: bottom } = segment;
-
-      const middleY = Math.floor((top + bottom) / 2);
-      let left = leftScan;
-      let right = rightScan - 1;
-      while (left < right && !isCardRed(data, canvas.width, left, middleY)) {
-        left += 1;
+      if (
+        !hasCompleteRedCardEdges(
+          data,
+          canvas.width,
+          top,
+          bottom,
+          leftScan,
+          rightScan
+        )
+      ) {
+        continue;
       }
-      while (right > left && !isCardRed(data, canvas.width, right, middleY)) {
-        right -= 1;
-      }
-
-      const cornerInset = Math.max(3, Math.round((right - left) * 0.01));
-      const hasRoundedTop =
-        !isCardRed(data, canvas.width, left + cornerInset, top) &&
-        !isCardRed(data, canvas.width, right - cornerInset, top);
-      const hasRoundedBottom =
-        !isCardRed(data, canvas.width, left + cornerInset, bottom - 1) &&
-        !isCardRed(data, canvas.width, right - cornerInset, bottom - 1);
-      if (!hasRoundedTop && !hasRoundedBottom) continue;
 
       const crop = document.createElement('canvas');
       crop.width = canvas.width;
@@ -195,6 +213,9 @@ function isRestaurantCandidate(line: string): boolean {
 
 function extractAddresses(lines: string[]) {
   const addresses: Array<{ value: string; start: number; end: number }> = [];
+  const isLocationContinuation = (line: string) =>
+    /^[\p{L}][\p{L}'’ -]*(?:,\s*[\p{L}][\p{L}'’ -]*)?,?$/u.test(line);
+
   for (let start = 0; start < lines.length; start += 1) {
     const streetLine = extractStreetLine(lines[start]);
     if (!streetLine) continue;
@@ -202,7 +223,7 @@ function extractAddresses(lines: string[]) {
     let end = start;
 
     const hasPostalCode = /\b\d{5}\b/.test(lines[start]);
-    const hasCountry = /france\b/i.test(lines[start]);
+    const hasCountry = /,\s*france\s*$/i.test(lines[start]);
     if (hasPostalCode && !hasCountry) {
       const next = lines[start + 1];
       const afterNext = lines[start + 2];
@@ -211,13 +232,14 @@ function extractAddresses(lines: string[]) {
         end = start + 1;
       } else if (
         next &&
-        /^[\p{L}][\p{L}'’ -]*$/u.test(next) &&
+        isLocationContinuation(next) &&
         afterNext &&
-        (isRestaurantCandidate(afterNext) || /^france\b/i.test(afterNext))
+        !extractStreetLine(afterNext) &&
+        (isRestaurantCandidate(afterNext) || /\bfrance\b/i.test(afterNext))
       ) {
         parts.push(next);
         end = start + 1;
-        if (/^france\b/i.test(afterNext)) {
+        if (/\bfrance\b/i.test(afterNext)) {
           parts.push(afterNext);
           end = start + 2;
         }
@@ -249,7 +271,11 @@ function extractAddresses(lines: string[]) {
     }
 
     const value = parts
-      .join(' ')
+      .reduce(
+        (combined, part) =>
+          combined.endsWith('-') ? `${combined}${part}` : `${combined} ${part}`,
+        ''
+      )
       .replace(/\s*,\s*/g, ', ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -300,10 +326,6 @@ function parseScreenshotOrder(
     : [];
   const restaurant =
     orderDetails?.restaurant ?? restaurantCandidates.at(-1) ?? '';
-  const distanceMatch = text.match(/(\d{1,2})\s*[.,:-]\s*(\d{1,2})\s*km\b/i);
-  const distance = distanceMatch
-    ? `${distanceMatch[1]}.${distanceMatch[2]}`
-    : text.match(/(\d{1,2})\s+(\d{1,2})\s*km\b/i)?.slice(1).join('.');
   const gain = text.match(/\+?\s*(\d{1,3}[.,]\d{2})\s*€/i)?.[1];
   const completedAt = text.match(
     /livraison terminée\s*[àa]?\s*(\d{1,2}:\d{2})/i
@@ -316,17 +338,25 @@ function parseScreenshotOrder(
     restaurant,
     restaurantAddress,
     deliveryAddress,
-    distanceKm: parseAmount(distance) ?? cardDistance,
+    distanceKm: extractDistance(text) ?? cardDistance,
     gain: parseAmount(gain) ?? cardGain,
     completedAt,
   };
 }
 
 function extractDistance(text: string): number | null {
-  const match = text.match(/(\d{1,2})\s*[.,:-]\s*(\d{1,2})\s*km\b/i);
-  const distance = match
-    ? `${match[1]}.${match[2]}`
-    : text.match(/(\d{1,2})\s+(\d{1,2})\s*km\b/i)?.slice(1).join('.');
+  const separated = text.match(
+    /\b(\d{1,2})\s*[.,:-]\s*(\d{1,2})\s*km\b/i
+  );
+  const spaced = text.match(/\b(\d{1,2})\s+(\d{1,2})\s*km\b/i);
+  const joined = text.match(/\b(\d{1,2})(\d{2})\s*km\b/i);
+  const distance = separated
+    ? `${separated[1]}.${separated[2]}`
+    : spaced
+      ? `${spaced[1]}.${spaced[2]}`
+      : joined
+        ? `${joined[1]}.${joined[2]}`
+        : undefined;
   return parseAmount(distance);
 }
 
@@ -395,4 +425,56 @@ export function parseScreenshotCards(
     );
     return course ? [course] : [];
   });
+}
+
+export function supplementScreenshotCourses(
+  courses: ExtractedCourse[],
+  fallbackText: string
+): ExtractedCourse[] {
+  const fallbackByCode = new Map(
+    parseScreenshotCards(fallbackText, courses[0]?.date ?? null).map(
+      (course) => [course.code, course]
+    )
+  );
+
+  return courses.map((course) => {
+    const fallback = fallbackByCode.get(course.code);
+    return {
+      ...course,
+      distanceKm: course.distanceKm ?? fallback?.distanceKm ?? null,
+      gain: course.gain ?? fallback?.gain ?? null,
+    };
+  });
+}
+
+export function mergeScreenshotCourseCandidates(
+  current: ExtractedCourse,
+  incoming: ExtractedCourse,
+  currentConfidence: number,
+  incomingConfidence: number
+): ExtractedCourse {
+  const preferIncoming = incomingConfidence > currentConfidence;
+  const preferred = preferIncoming ? incoming : current;
+  const fallback = preferIncoming ? current : incoming;
+  const typeRank: Record<ExtractedCourse['type'], number> = {
+    Simple: 1,
+    Double: 2,
+    Triple: 3,
+  };
+
+  return {
+    ...preferred,
+    date: preferred.date || fallback.date,
+    type:
+      typeRank[current.type] >= typeRank[incoming.type]
+        ? current.type
+        : incoming.type,
+    restaurant: preferred.restaurant || fallback.restaurant,
+    restaurantAddress:
+      preferred.restaurantAddress || fallback.restaurantAddress,
+    deliveryAddress: preferred.deliveryAddress || fallback.deliveryAddress,
+    distanceKm: preferred.distanceKm ?? fallback.distanceKm,
+    gain: preferred.gain ?? fallback.gain,
+    completedAt: preferred.completedAt || fallback.completedAt,
+  };
 }

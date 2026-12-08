@@ -25,7 +25,10 @@ new Function('exports', 'require', 'module', compiled)(
 const {
   findRedCardSegments,
   getPerOrderValue,
+  hasCompleteRedCardEdges,
+  mergeScreenshotCourseCandidates,
   parseScreenshotCards,
+  supplementScreenshotCourses,
 } = screenshotImport.exports;
 
 function createRedImage(width, height, cards) {
@@ -44,6 +47,14 @@ function createRedImage(width, height, cards) {
   return data;
 }
 
+function setPixelRed(data, width, x, y, red) {
+  const offset = (y * width + x) * 4;
+  data[offset] = red ? 230 : 0;
+  data[offset + 1] = red ? 60 : 0;
+  data[offset + 2] = red ? 65 : 0;
+  data[offset + 3] = red ? 255 : 0;
+}
+
 test('detects one, two, and three separate red cards', () => {
   const width = 100;
   for (const count of [1, 2, 3]) {
@@ -59,6 +70,33 @@ test('detects one, two, and three separate red cards', () => {
 
     assert.deepEqual(segments, cards);
   }
+});
+
+test('rejects a red card when either rounded edge is cut off', () => {
+  const width = 100;
+  const startY = 20;
+  const endY = 180;
+  const data = createRedImage(width, 200, [{ startY, endY }]);
+  for (const y of [startY, endY - 1]) {
+    setPixelRed(data, width, 13, y, false);
+    setPixelRed(data, width, 86, y, false);
+  }
+
+  assert.equal(
+    hasCompleteRedCardEdges(data, width, startY, endY, 2, 98),
+    true
+  );
+  setPixelRed(data, width, 13, startY, true);
+  assert.equal(
+    hasCompleteRedCardEdges(data, width, startY, endY, 2, 98),
+    false
+  );
+  setPixelRed(data, width, 13, startY, false);
+  setPixelRed(data, width, 86, endY - 1, true);
+  assert.equal(
+    hasCompleteRedCardEdges(data, width, startY, endY, 2, 98),
+    false
+  );
 });
 
 test('keeps street names, restaurant names, and the next address in separate fields', () => {
@@ -108,6 +146,62 @@ Basilic & Co
   assert.equal(course?.distanceKm, 1.78);
 });
 
+test('recovers decimal distances when OCR drops the separator', () => {
+  const [first] = parseScreenshotCards(
+    '115 km +2.61 €\n#FKL-135'
+  );
+  const [second] = parseScreenshotCards(
+    '329 km +9.17 €\n#FKL-133'
+  );
+
+  assert.equal(first?.distanceKm, 1.15);
+  assert.equal(second?.distanceKm, 3.29);
+});
+
+test('fills missing metrics from an alternate OCR pass without replacing recognized values', () => {
+  const [course] = parseScreenshotCards(
+    '+9.17 €\n#PUN-908'
+  );
+  const [supplemented] = supplementScreenshotCourses(
+    [course],
+    '3:29 km +9.16 €\n#PUN-908'
+  );
+
+  assert.equal(supplemented?.distanceKm, 3.29);
+  assert.equal(supplemented?.gain, 9.17);
+});
+
+test('prefers the higher-confidence duplicate while retaining the more complete fields', () => {
+  const current = {
+    code: 'FKL-133',
+    date: '05/12/2026',
+    type: 'Simple',
+    restaurant: 'Crilbadal',
+    restaurantAddress: '6 Av. Montaigne, 49100 Angers, France',
+    deliveryAddress: '17 Rue Gustave Mareau, 49000 Angers, France',
+    distanceKm: null,
+    gain: 9.17,
+    completedAt: '',
+  };
+  const incoming = {
+    ...current,
+    restaurant: 'Frikadel',
+    restaurantAddress: '',
+    type: 'Double',
+    distanceKm: 3.29,
+  };
+
+  const merged = mergeScreenshotCourseCandidates(current, incoming, 82, 86);
+
+  assert.equal(merged.restaurant, 'Frikadel');
+  assert.equal(
+    merged.restaurantAddress,
+    '6 Av. Montaigne, 49100 Angers, France'
+  );
+  assert.equal(merged.type, 'Double');
+  assert.equal(merged.distanceKm, 3.29);
+});
+
 test('extracts an address even when OCR puts the recipient before it', () => {
   const [course] = parseScreenshotCards(
     `#LOV-973
@@ -137,6 +231,43 @@ Tokyo
   assert.equal(
     course?.restaurantAddress,
     '29 Boulevard du Maréchal Foch, 49100, Angers'
+  );
+});
+
+test('keeps wrapped city and country lines in complete addresses', () => {
+  const [love] = parseScreenshotCards(
+    `#LOV-820
+10 PI. Pierre Mendès France, 49100 Angers,
+France
+Love E Basta
+4 Rue Edouard et Renée Coeffard, 49100
+Angers, France
+Pauline Couaillier
++33688222256
+Livraison terminée à 20:02`
+  );
+  const [bioburger] = parseScreenshotCards(
+    `#BIO-051
+21 Bd du Maréchal Foch, 49100 Angers,
+France
+Bioburger
+4 Rue Louisa Cointreau, 49124 Saint-
+Barthélemy-d'Anjou, France
+Ysée Bouvet
+Livraison terminée à 18:05`
+  );
+
+  assert.equal(
+    love?.restaurantAddress,
+    '10 PI. Pierre Mendès France, 49100 Angers, France'
+  );
+  assert.equal(
+    love?.deliveryAddress,
+    '4 Rue Edouard et Renée Coeffard, 49100 Angers, France'
+  );
+  assert.equal(
+    bioburger?.deliveryAddress,
+    "4 Rue Louisa Cointreau, 49124 Saint-Barthélemy-d'Anjou, France"
   );
 });
 

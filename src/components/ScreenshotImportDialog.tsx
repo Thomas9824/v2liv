@@ -5,7 +5,9 @@ import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import {
   findRedCards,
   getPerOrderValue,
+  mergeScreenshotCourseCandidates,
   parseScreenshotCards,
+  supplementScreenshotCourses,
   type ExtractedCourse,
 } from '../lib/screenshotImport';
 import { Badge } from './ui/badge';
@@ -56,12 +58,6 @@ interface CourseReview {
   selected: boolean;
   replaceExisting: boolean;
 }
-
-const COURSE_TYPE_RANK: Record<ExtractedCourse['type'], number> = {
-  Simple: 1,
-  Double: 2,
-  Triple: 3,
-};
 
 function normalizeCode(code: string | null): string {
   return (code ?? '').replace(/\s+/g, '').toUpperCase();
@@ -413,7 +409,7 @@ export function ScreenshotImportDialog({
 
     const byIdentity = new Map<
       string,
-      { course: ExtractedCourse; sources: Set<string> }
+      { course: ExtractedCourse; sources: Set<string>; confidence: number }
     >();
     let failedCards = 0;
     const emptyImages: string[] = [];
@@ -447,8 +443,24 @@ export function ScreenshotImportDialog({
           setProgress(
             `Lecture de l’image ${fileIndex + 1}/${files.length}, carte ${cardIndex + 1}/${cards.length}`
           );
-          const text = (await worker.recognize(card.canvas)).data.text;
-          const courses = parseScreenshotCards(text, batchDate);
+          const recognition = await worker.recognize(card.canvas);
+          const text = recognition.data.text;
+          const confidence = recognition.data.confidence;
+          let courses = parseScreenshotCards(text, batchDate);
+          if (
+            courses.some(
+              (course) => course.distanceKm === null || course.gain === null
+            )
+          ) {
+            await worker.setParameters({
+              tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+            });
+            const fallbackText = (await worker.recognize(card.canvas)).data.text;
+            courses = supplementScreenshotCourses(courses, fallbackText);
+            await worker.setParameters({
+              tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+            });
+          }
           if (courses.length === 0) {
             failedCards += 1;
             continue;
@@ -460,33 +472,19 @@ export function ScreenshotImportDialog({
             const duplicate = byIdentity.get(identity);
             if (duplicate) {
               duplicate.sources.add(file.name);
-              if (
-                COURSE_TYPE_RANK[course.type] >
-                COURSE_TYPE_RANK[duplicate.course.type]
-              ) {
-                duplicate.course.type = course.type;
-              }
-              for (const key of [
-                'date',
-                'restaurant',
-                'restaurantAddress',
-                'deliveryAddress',
-                'completedAt',
-              ] as const) {
-                if (!duplicate.course[key] && course[key]) {
-                  duplicate.course[key] = course[key];
-                }
-              }
-              if (duplicate.course.distanceKm === null) {
-                duplicate.course.distanceKm = course.distanceKm;
-              }
-              if (duplicate.course.gain === null) {
-                duplicate.course.gain = course.gain;
-              }
+              const previousConfidence = duplicate.confidence;
+              duplicate.course = mergeScreenshotCourseCandidates(
+                duplicate.course,
+                course,
+                previousConfidence,
+                confidence
+              );
+              duplicate.confidence = Math.max(previousConfidence, confidence);
             } else {
               byIdentity.set(identity, {
                 course,
                 sources: new Set([file.name]),
+                confidence,
               });
             }
           }
