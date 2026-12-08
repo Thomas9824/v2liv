@@ -21,6 +21,14 @@ export interface ExtractedCourse {
   completedAt: string;
 }
 
+export function getPerOrderValue(
+  displayedValue: number,
+  type: ExtractedCourse['type']
+): number {
+  const orderCount = type === 'Simple' ? 1 : type === 'Double' ? 2 : 3;
+  return Number((displayedValue / orderCount).toFixed(8));
+}
+
 function isCardRed(data: Uint8ClampedArray, width: number, x: number, y: number) {
   const offset = (y * width + x) * 4;
   const red = data[offset];

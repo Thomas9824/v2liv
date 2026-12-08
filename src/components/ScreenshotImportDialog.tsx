@@ -4,6 +4,7 @@ import type { Livraison } from '../types/database';
 import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import {
   findRedCards,
+  getPerOrderValue,
   parseScreenshotCards,
   type ExtractedCourse,
 } from '../lib/screenshotImport';
@@ -272,9 +273,14 @@ function getChanges(
     key: 'gain' | 'distance',
     databaseKeys: [keyof Omit<Livraison, 'id'>, keyof Omit<Livraison, 'id'>]
   ) => {
-    const value = toNumber(review.fields[key]);
-    if (value === null) return;
-    for (const databaseKey of databaseKeys) {
+    const displayedValue = toNumber(review.fields[key]);
+    if (displayedValue === null) return;
+    const realValue = getPerOrderValue(displayedValue, review.fields.type);
+    const [realKey, displayedKey] = databaseKeys;
+    for (const [databaseKey, value] of [
+      [realKey, realValue],
+      [displayedKey, displayedValue],
+    ] as const) {
       const current = existing[databaseKey];
       if (
         (current === null || current === undefined) ||
@@ -297,20 +303,25 @@ function getChanges(
 }
 
 function makeNewDelivery(review: CourseReview): Omit<Livraison, 'id'> {
-  const gain = toNumber(review.fields.gain);
-  const distance = toNumber(review.fields.distance);
-  if (gain === null || distance === null) {
+  const gainDisplayed = toNumber(review.fields.gain);
+  const distanceDisplayed = toNumber(review.fields.distance);
+  if (gainDisplayed === null || distanceDisplayed === null) {
     throw new Error('Un montant ou une distance est invalide.');
   }
+  const gainReal = getPerOrderValue(gainDisplayed, review.fields.type);
+  const distanceReal = getPerOrderValue(
+    distanceDisplayed,
+    review.fields.type
+  );
   return {
     Date: review.fields.date.trim(),
     'Code Course': review.fields.code.trim().toUpperCase(),
     Restaurant: review.fields.restaurant.trim() || null,
     Type: review.fields.type,
-    'Gain réel (€)': gain,
-    'Distance réelle (km)': distance,
-    'Gain affiché (€)': gain,
-    'Distance affichée (km)': distance,
+    'Gain réel (€)': gainReal,
+    'Distance réelle (km)': distanceReal,
+    'Gain affiché (€)': gainDisplayed,
+    'Distance affichée (km)': distanceDisplayed,
     'Adresse livraison': review.fields.deliveryAddress.trim(),
     'Adresse restaurant': review.fields.restaurantAddress.trim(),
     'Distance calculée (km)': null,
@@ -597,8 +608,14 @@ export function ScreenshotImportDialog({
                     type: entry.fields.type,
                     restaurantAddress: updated['Adresse restaurant'] ?? '',
                     deliveryAddress: updated['Adresse livraison'] ?? '',
-                    gain: formatAmount(updated['Gain réel (€)']),
-                    distance: formatAmount(updated['Distance réelle (km)']),
+                    gain: formatAmount(
+                      updated['Gain affiché (€)'] ??
+                        updated['Gain réel (€)']
+                    ),
+                    distance: formatAmount(
+                      updated['Distance affichée (km)'] ??
+                        updated['Distance réelle (km)']
+                    ),
                   },
                   extracted: {
                     ...entry.extracted,
@@ -607,8 +624,14 @@ export function ScreenshotImportDialog({
                     type: entry.fields.type,
                     restaurantAddress: updated['Adresse restaurant'] ?? '',
                     deliveryAddress: updated['Adresse livraison'] ?? '',
-                    gain: updated['Gain réel (€)'] ?? null,
-                    distanceKm: updated['Distance réelle (km)'] ?? null,
+                    gain:
+                      updated['Gain affiché (€)'] ??
+                      updated['Gain réel (€)'] ??
+                      null,
+                    distanceKm:
+                      updated['Distance affichée (km)'] ??
+                      updated['Distance réelle (km)'] ??
+                      null,
                   },
                   replaceExisting: false,
                 }

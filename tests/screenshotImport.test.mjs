@@ -22,7 +22,11 @@ new Function('exports', 'require', 'module', compiled)(
   screenshotImport
 );
 
-const { findRedCardSegments, parseScreenshotCards } = screenshotImport.exports;
+const {
+  findRedCardSegments,
+  getPerOrderValue,
+  parseScreenshotCards,
+} = screenshotImport.exports;
 
 function createRedImage(width, height, cards) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -172,6 +176,13 @@ Livraison terminée à 19:17`
       )
     );
   }
+});
+
+test('converts displayed totals to per-order real values by course type', () => {
+  assert.equal(getPerOrderValue(8.37, 'Simple'), 8.37);
+  assert.equal(getPerOrderValue(8.37, 'Double'), 4.185);
+  assert.equal(getPerOrderValue(8.37, 'Triple'), 2.79);
+  assert.equal(getPerOrderValue(5.6, 'Triple'), 1.86666667);
 });
 
 test('assigns address pairs when a grouped card lists all codes before its orders', () => {
