@@ -384,7 +384,10 @@ export function DashboardView({
 
           <Card className="min-w-0">
             <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-4">
-              <div className="flex min-h-7 min-w-0 items-center gap-1.5">
+              <div className="flex min-h-7 min-w-0 items-center justify-between gap-1.5">
+                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                  Prévision fin de semaine
+                </span>
                 <div className="flex shrink-0 items-center">
                   <Button
                     type="button"
@@ -412,9 +415,6 @@ export function DashboardView({
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
-                  Prévision fin de semaine
-                </span>
               </div>
               <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
                 {formatCurrency(stats.weekForecast, hideAmounts)}
