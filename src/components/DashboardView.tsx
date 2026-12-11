@@ -24,6 +24,13 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Separator } from './ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 interface DashboardViewProps {
   runs: DeliveryRun[];
@@ -45,6 +52,9 @@ export function DashboardView({
   onNavigate,
 }: DashboardViewProps) {
   const [revenuePeriod, setRevenuePeriod] = useState<'week' | 'month'>('week');
+  const [forecastWeekSelection, setForecastWeekSelection] = useState<
+    'current' | 'next'
+  >('current');
   const { realized, upcoming } = useMemo(
     () => splitPlanningByDate(planning),
     [planning]
@@ -58,6 +68,22 @@ export function DashboardView({
     [realized, courseDates]
   );
   const now = new Date();
+  const currentWeekInfo = getISOWeekInfo(now);
+  const nextWeekInfo = getISOWeekInfo(
+    new Date(
+      currentWeekInfo.monday.getFullYear(),
+      currentWeekInfo.monday.getMonth(),
+      currentWeekInfo.monday.getDate() + 7
+    )
+  );
+  const hasNextWeekPlanning = planning.some((shift) => {
+    const date = parseFrenchDate(shift.Date);
+    return date !== null && getISOWeekInfo(date).key === nextWeekInfo.key;
+  });
+  const forecastWeekInfo =
+    forecastWeekSelection === 'next' && hasNextWeekPlanning
+      ? nextWeekInfo
+      : currentWeekInfo;
   const nextShift = useMemo(() => {
     const todayKey = getDayKey(now);
     const notYetWorkedToday = realized.filter((shift) => {
@@ -167,12 +193,21 @@ export function DashboardView({
           return date !== null && getISOWeekInfo(date).key === currentWeekKey;
         })
         .reduce((acc, shift) => acc + Number(shift.Heure ?? 0) * HOURLY_BASE_RATE, 0);
+    const forecastRevenue = runs
+      .filter((run) => getISOWeekInfo(run.parsedDate).key === forecastWeekInfo.key)
+      .reduce((acc, run) => acc + run.gainReal, 0) +
+      realizedCourseShifts
+        .filter((shift) => {
+          const date = parseFrenchDate(shift.Date);
+          return date !== null && getISOWeekInfo(date).key === forecastWeekInfo.key;
+        })
+        .reduce((acc, shift) => acc + Number(shift.Heure ?? 0) * HOURLY_BASE_RATE, 0);
     const plannedShiftsRemaining = planning.filter((shift) => {
       const date = parseFrenchDate(shift.Date);
       return (
         date !== null &&
         date >= todayStart &&
-        getISOWeekInfo(date).key === currentWeekKey &&
+        getISOWeekInfo(date).key === forecastWeekInfo.key &&
         !courseDates.has(shift.Date)
       );
     });
@@ -198,9 +233,18 @@ export function DashboardView({
           hourlyRevenueByShiftType.weekend.hours
         : HOURLY_BASE_RATE;
     const weekForecast =
-      weekRevenue +
+      forecastRevenue +
       plannedHoursByShiftType.weekday * weekdayHourlyRevenue +
       plannedHoursByShiftType.weekend * weekendHourlyRevenue;
+    const forecastHours =
+      realizedCourseShifts
+        .filter((shift) => {
+          const date = parseFrenchDate(shift.Date);
+          return date !== null && getISOWeekInfo(date).key === forecastWeekInfo.key;
+        })
+        .reduce((total, shift) => total + Number(shift.Heure ?? 0), 0) +
+      plannedHoursByShiftType.weekday +
+      plannedHoursByShiftType.weekend;
     const monthRevenue =
       runs
         .filter((run) => run.monthKey === currentMonthKey)
@@ -247,11 +291,19 @@ export function DashboardView({
       weekendHourly: weekendHours > 0 ? weekendPay / weekendHours : 0,
       weekRevenue,
       weekForecast,
-      plannedHoursByShiftType,
+      forecastHours,
       monthRevenue,
       recentShifts,
     };
-  }, [monthlySummaries, now, planning, realizedCourseShifts, courseDates, runs]);
+  }, [
+    monthlySummaries,
+    now,
+    planning,
+    realizedCourseShifts,
+    courseDates,
+    runs,
+    forecastWeekInfo.key,
+  ]);
 
   return (
     <div className="dashboard-layout grid grid-cols-1 gap-4 xl:grid-cols-12 xl:gap-5">
@@ -341,18 +393,42 @@ export function DashboardView({
 
           <Card className="min-w-0">
             <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-4">
-              <div className="flex min-h-7 items-center">
-                <span className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+              <div className="flex min-h-7 items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                   Prévision fin de semaine
                 </span>
+                {hasNextWeekPlanning ? (
+                  <Select
+                    value={forecastWeekInfo.key}
+                    onValueChange={(weekKey) =>
+                      setForecastWeekSelection(
+                        weekKey === nextWeekInfo.key ? 'next' : 'current'
+                      )
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label="Semaine de la prévision"
+                      className="h-7 w-[128px] shrink-0 px-2 text-[10px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={currentWeekInfo.key}>
+                        Cette semaine
+                      </SelectItem>
+                      <SelectItem value={nextWeekInfo.key}>
+                        Semaine prochaine
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : null}
               </div>
               <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
                 {formatCurrency(stats.weekForecast, hideAmounts)}
               </p>
               <div className="mt-auto pt-3 text-[10px] leading-relaxed text-zinc-500">
                 <p className="mt-1">
-                  Semaine {formatNumber(stats.plannedHoursByShiftType.weekday, 1)}h
-                  {' · '}Week-End {formatNumber(stats.plannedHoursByShiftType.weekend, 1)}h
+                  Total de la semaine : {formatNumber(stats.forecastHours, 1)}h
                 </p>
               </div>
             </CardContent>

@@ -9,6 +9,9 @@ node_modules
 dist
 dist-ssr
 *.local
+/05/
+/photos/
+/supabase/.temp/
 
 # Env
 .env
