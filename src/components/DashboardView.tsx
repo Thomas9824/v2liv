@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Eye, EyeOff, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import type {
   DeliveryRun,
   NavTab,
@@ -24,13 +31,6 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Separator } from './ui/separator';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from './ui/select';
 
 interface DashboardViewProps {
   runs: DeliveryRun[];
@@ -236,15 +236,6 @@ export function DashboardView({
       forecastRevenue +
       plannedHoursByShiftType.weekday * weekdayHourlyRevenue +
       plannedHoursByShiftType.weekend * weekendHourlyRevenue;
-    const forecastHours =
-      realizedCourseShifts
-        .filter((shift) => {
-          const date = parseFrenchDate(shift.Date);
-          return date !== null && getISOWeekInfo(date).key === forecastWeekInfo.key;
-        })
-        .reduce((total, shift) => total + Number(shift.Heure ?? 0), 0) +
-      plannedHoursByShiftType.weekday +
-      plannedHoursByShiftType.weekend;
     const monthRevenue =
       runs
         .filter((run) => run.monthKey === currentMonthKey)
@@ -291,7 +282,7 @@ export function DashboardView({
       weekendHourly: weekendHours > 0 ? weekendPay / weekendHours : 0,
       weekRevenue,
       weekForecast,
-      forecastHours,
+      plannedHoursByShiftType,
       monthRevenue,
       recentShifts,
     };
@@ -393,42 +384,45 @@ export function DashboardView({
 
           <Card className="min-w-0">
             <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-4">
-              <div className="flex min-h-7 items-center justify-between gap-2">
+              <div className="flex min-h-7 min-w-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6"
+                    aria-label="Afficher cette semaine"
+                    disabled={forecastWeekInfo.key === currentWeekInfo.key}
+                    onClick={() => setForecastWeekSelection('current')}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6"
+                    aria-label="Afficher la semaine prochaine"
+                    disabled={
+                      !hasNextWeekPlanning ||
+                      forecastWeekInfo.key === nextWeekInfo.key
+                    }
+                    onClick={() => setForecastWeekSelection('next')}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
                 <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                   Prévision fin de semaine
                 </span>
-                {hasNextWeekPlanning ? (
-                  <Select
-                    value={forecastWeekInfo.key}
-                    onValueChange={(weekKey) =>
-                      setForecastWeekSelection(
-                        weekKey === nextWeekInfo.key ? 'next' : 'current'
-                      )
-                    }
-                  >
-                    <SelectTrigger
-                      aria-label="Semaine de la prévision"
-                      className="h-7 w-[128px] shrink-0 px-2 text-[10px]"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={currentWeekInfo.key}>
-                        Cette semaine
-                      </SelectItem>
-                      <SelectItem value={nextWeekInfo.key}>
-                        Semaine prochaine
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : null}
               </div>
               <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
                 {formatCurrency(stats.weekForecast, hideAmounts)}
               </p>
               <div className="mt-auto pt-3 text-[10px] leading-relaxed text-zinc-500">
                 <p className="mt-1">
-                  Total de la semaine : {formatNumber(stats.forecastHours, 1)}h
+                  Semaine {formatNumber(stats.plannedHoursByShiftType.weekday, 1)}h
+                  {' · '}Week-End {formatNumber(stats.plannedHoursByShiftType.weekend, 1)}h
                 </p>
               </div>
             </CardContent>
