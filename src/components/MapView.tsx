@@ -7,7 +7,6 @@ import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
-import { GeometricMark } from './ui/geometric-mark';
 
 interface MapViewProps {
   livraisons: Livraison[];
@@ -99,7 +98,7 @@ export function MapView({
         radius: isSelected ? radius + 3 : radius,
         color: isSelected ? 'var(--ink)' : 'var(--surface-raised)',
         weight: isSelected ? 2.5 : 1.2,
-        fillColor: 'var(--accent-orange)',
+        fillColor: 'var(--badge-accent-ink)',
         fillOpacity: isSelected ? 0.98 : 0.72,
       });
 
@@ -163,15 +162,11 @@ export function MapView({
       <Card className="xl:col-span-8 overflow-hidden">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-orange-soft)] text-[var(--accent-orange)]">
-              <GeometricMark icon="map" className="text-[var(--accent-orange)]" />
-            </div>
             <div>
-              <CardTitle>Carte des points de livraison</CardTitle>
+              <CardTitle>Livraisons</CardTitle>
               <p className="mt-1 text-xs text-zinc-500 tabular-nums">
-                {points.length.toLocaleString('fr-FR')} adresses livrées (
-                {totalDeliveriesMapped.toLocaleString('fr-FR')} livraisons) · hors
-                restaurants
+                {points.length.toLocaleString('fr-FR')} adresses ·{' '}
+                {totalDeliveriesMapped.toLocaleString('fr-FR')} livraisons
               </p>
             </div>
           </div>
@@ -192,10 +187,7 @@ export function MapView({
       <Card className="flex max-h-[48vh] flex-col xl:col-span-4 xl:max-h-[620px]">
         <CardHeader className="pb-3 space-y-3">
           <div>
-            <CardTitle>Adresses livrées ({filteredPoints.length})</CardTitle>
-            <p className="mt-1 text-xs text-zinc-500">
-              Clique pour centrer la carte sur le point
-            </p>
+            <CardTitle>Adresses ({filteredPoints.length})</CardTitle>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />

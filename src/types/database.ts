@@ -12,6 +12,10 @@ export interface Livraison {
   'Adresse livraison': string | null;
   'Adresse restaurant': string | null;
   'Distance calculée (km)': number | null;
+  /** Share of the order, included in 'Gain réel (€)'. */
+  'Pourboire (€)': number | null;
+  /** Share of the order, included in 'Gain réel (€)'. */
+  'Prime (€)': number | null;
 }
 
 export interface PlanningEntry {
@@ -41,13 +45,17 @@ export interface DeliveryRun {
   date: string;
   parsedDate: Date;
   monthKey: string;
-  type: 'Simple' | 'Double' | 'Triple';
+  /** A 'Régularisation' comes from an invoice: it counts in the pay, not as a run. */
+  type: 'Simple' | 'Double' | 'Triple' | 'Régularisation';
   orders: Livraison[];
   orderCount: number;
   restaurants: string[];
   codes: string[];
   gainReal: number;
   gainDisplayed: number;
+  /** Tip and bonus of the run, included in gainReal. */
+  tip: number;
+  bonus: number;
   distanceReal: number;
   distanceCalculated: number | null;
   euroPerKm: number;
@@ -78,6 +86,9 @@ export interface PeriodSummary {
   shiftsCount: number;
   basePay: number;
   deliveryPay: number;
+  /** Tips and bonuses, included in deliveryPay. */
+  tips: number;
+  bonuses: number;
   totalPay: number;
   hourlyRate: number;
   runsCount: number;

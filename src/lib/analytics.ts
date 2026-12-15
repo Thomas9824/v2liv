@@ -128,6 +128,9 @@ export function formatNumber(value: number, decimals = 1): string {
   }).format(value);
 }
 
+/** Invoice line that is not a delivery: it only changes the pay. */
+export const ADJUSTMENT_TYPE = 'Régularisation';
+
 export function isValidLivraison(l: Livraison): boolean {
   return Boolean(
     l.Date &&
@@ -163,9 +166,13 @@ export function splitPlanningByDate(
   return { realized, upcoming };
 }
 
+function sumOf(orders: Livraison[], key: 'Pourboire (€)' | 'Prime (€)'): number {
+  return Number(orders.reduce((sum, order) => sum + Number(order[key] ?? 0), 0).toFixed(2));
+}
+
 /**
- * Group consecutive orders with identical Date, Gain réel (€), and Distance réelle (km)
- * into single courier runs (Simple, Double, Triple) and join with planning & geocode_cache.
+ * Group the orders of a day sharing the same type, gain and distance, up to the size of
+ * that type, into single courier runs (Simple, Double, Triple) and join with planning & geocode_cache.
  */
 export function buildJoinedRuns(
   livraisons: Livraison[],
@@ -192,28 +199,33 @@ export function buildJoinedRuns(
   }
 
   const runs: DeliveryRun[] = [];
-  let i = 0;
+  const byDate = new Map<string, Livraison[]>();
+  for (const order of valid) {
+    byDate.set(order.Date, [...(byDate.get(order.Date) ?? []), order]);
+  }
+  const grouped = new Set<number>();
 
-  while (i < valid.length) {
-    const first = valid[i];
+  for (const first of valid) {
+    if (grouped.has(first.id)) continue;
     const group: Livraison[] = [first];
+    const isAdjustment = first.Type === ADJUSTMENT_TYPE;
+    const size = isAdjustment || first.Type === 'Simple' ? 1 : first.Type === 'Double' ? 2 : 3;
     const gainFirst = Number(first['Gain réel (€)'] ?? 0);
     const distFirst = Number(first['Distance réelle (km)'] ?? 0);
 
-    let j = i + 1;
-    while (j < valid.length && group.length < 3) {
-      const candidate = valid[j];
+    // Orders of one run usually follow each other, unless one was added later.
+    for (const candidate of byDate.get(first.Date) ?? []) {
+      if (group.length >= size) break;
+      if (candidate.id <= first.id || grouped.has(candidate.id)) continue;
       const gainCand = Number(candidate['Gain réel (€)'] ?? 0);
       const distCand = Number(candidate['Distance réelle (km)'] ?? 0);
-      const sameDate = candidate.Date === first.Date;
+      const sameType = candidate.Type === first.Type;
       const sameGain = Math.abs(gainCand - gainFirst) < 0.0005;
       const sameDist = Math.abs(distCand - distFirst) < 0.0005;
 
-      if (sameDate && sameGain && sameDist) {
+      if (sameType && sameGain && sameDist) {
         group.push(candidate);
-        j += 1;
-      } else {
-        break;
+        grouped.add(candidate.id);
       }
     }
 
@@ -237,9 +249,10 @@ export function buildJoinedRuns(
         : null;
 
     const parsedDate = parseFrenchDate(first.Date)!;
-    const count = group.length;
-    const runType: DeliveryRun['type'] =
-      count === 1 ? 'Simple' : count === 2 ? 'Double' : 'Triple';
+    const count = isAdjustment ? 0 : group.length;
+    const runType: DeliveryRun['type'] = isAdjustment
+      ? ADJUSTMENT_TYPE
+      : count === 1 ? 'Simple' : count === 2 ? 'Double' : 'Triple';
 
     const shift = planningByDate.get(first.Date);
     const deliveryPoints: DeliveryCoordinate[] = [];
@@ -268,6 +281,8 @@ export function buildJoinedRuns(
       codes: group.map((o) => o['Code Course']?.trim() || `#${o.id}`),
       gainReal: Number(totalGain.toFixed(2)),
       gainDisplayed: Number(gainDisplayed.toFixed(2)),
+      tip: sumOf(group, 'Pourboire (€)'),
+      bonus: sumOf(group, 'Prime (€)'),
       distanceReal: Number(totalDist.toFixed(2)),
       distanceCalculated:
         distanceCalculated !== null ? Number(distanceCalculated.toFixed(2)) : null,
@@ -276,8 +291,6 @@ export function buildJoinedRuns(
       shiftHours: shift ? Number(shift.hours.toFixed(2)) : null,
       deliveryPoints,
     });
-
-    i = j;
   }
 
   return runs.reverse();
@@ -421,6 +434,8 @@ export function buildPeriodSummaries(
         shiftsCount: 0,
         basePay: 0,
         deliveryPay: 0,
+        tips: 0,
+        bonuses: 0,
         totalPay: 0,
         hourlyRate: 0,
         runsCount: 0,
@@ -439,7 +454,9 @@ export function buildPeriodSummaries(
   for (const r of runs) {
     const entry = ensure(r.parsedDate);
     entry.deliveryPay += r.gainReal;
-    entry.runsCount += 1;
+    entry.tips += r.tip;
+    entry.bonuses += r.bonus;
+    if (r.type !== ADJUSTMENT_TYPE) entry.runsCount += 1;
     entry.ordersCount += r.orderCount;
     entry.distanceKm += r.distanceReal;
     if (r.type === 'Simple') entry.simpleRuns += 1;
@@ -464,6 +481,8 @@ export function buildPeriodSummaries(
         hoursWorked: Number(e.hoursWorked.toFixed(2)),
         basePay: Number(basePay.toFixed(2)),
         deliveryPay: Number(e.deliveryPay.toFixed(2)),
+        tips: Number(e.tips.toFixed(2)),
+        bonuses: Number(e.bonuses.toFixed(2)),
         totalPay: Number(totalPay.toFixed(2)),
         hourlyRate: e.hoursWorked > 0 ? totalPay / e.hoursWorked : 0,
         distanceKm: Number(e.distanceKm.toFixed(2)),
@@ -490,7 +509,7 @@ export function buildWeekdayStats(
     const slot = map.get(r.parsedDate.getDay());
     if (!slot) continue;
     slot.deliveryPay += r.gainReal;
-    slot.runs += 1;
+    if (r.type !== ADJUSTMENT_TYPE) slot.runs += 1;
     slot.orders += r.orderCount;
     slot.dist += r.distanceReal;
   }
@@ -567,6 +586,7 @@ export interface RestaurantStats {
   groupedCount: number;
   groupedSharePct: number;
   totalRevenue: number;
+  tips: number;
   revenueSharePct: number;
   avgRevenue: number;
   totalDistance: number;
@@ -594,6 +614,7 @@ export function aggregateRestaurants(
       count: number;
       groupedCount: number;
       totalRevenue: number;
+      tips: number;
       totalDistance: number;
       addresses: Set<string>;
     }
@@ -602,7 +623,7 @@ export function aggregateRestaurants(
   let periodTotalRevenue = 0;
 
   for (const l of livraisons) {
-    if (!isValidLivraison(l)) continue;
+    if (!isValidLivraison(l) || l.Type === ADJUSTMENT_TYPE) continue;
     const d = parseFrenchDate(l.Date)!;
     if (monthFilter !== 'ALL' && getMonthKey(d) !== monthFilter) continue;
 
@@ -611,6 +632,7 @@ export function aggregateRestaurants(
       count: 0,
       groupedCount: 0,
       totalRevenue: 0,
+      tips: 0,
       totalDistance: 0,
       addresses: new Set<string>(),
     };
@@ -621,6 +643,7 @@ export function aggregateRestaurants(
       entry.groupedCount += 1;
     }
     entry.totalRevenue += gain;
+    entry.tips += Number(l['Pourboire (€)'] ?? 0);
     entry.totalDistance += Number(l['Distance réelle (km)'] ?? 0);
     if (l['Adresse livraison']) {
       entry.addresses.add(l['Adresse livraison'].trim());
@@ -636,6 +659,7 @@ export function aggregateRestaurants(
       groupedCount: s.groupedCount,
       groupedSharePct: s.count > 0 ? (s.groupedCount / s.count) * 100 : 0,
       totalRevenue: s.totalRevenue,
+      tips: s.tips,
       revenueSharePct:
         periodTotalRevenue > 0 ? (s.totalRevenue / periodTotalRevenue) * 100 : 0,
       avgRevenue: s.count > 0 ? s.totalRevenue / s.count : 0,
@@ -664,6 +688,8 @@ export function exportLivraisonsCSV(livraisons: Livraison[]) {
     'Distance réelle (km)',
     'Gain affiché (€)',
     'Distance affichée (km)',
+    'Pourboire (€)',
+    'Prime (€)',
     'Adresse livraison',
   ];
   const rows = valid.map((l) =>
@@ -677,6 +703,8 @@ export function exportLivraisonsCSV(livraisons: Livraison[]) {
       l['Distance réelle (km)'] ?? '',
       l['Gain affiché (€)'] ?? '',
       l['Distance affichée (km)'] ?? '',
+      l['Pourboire (€)'] ?? '',
+      l['Prime (€)'] ?? '',
       csvText(l['Adresse livraison']),
     ].join(',')
   );

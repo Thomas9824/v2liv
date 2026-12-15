@@ -1,22 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  MoreHorizontal,
-  Search,
-} from 'lucide-react';
+import { MoreHorizontal, Search, Upload } from 'lucide-react';
 import type { NavTab } from '../types/database';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
 import { GeometricMark, type GeometricMarkIcon } from './ui/geometric-mark';
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: GeometricMarkIcon }[] = [
-  { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
-  { id: 'analytics', label: 'Analytics', icon: 'analytics' },
-  { id: 'planning', label: 'Planning', icon: 'planning' },
-  { id: 'courses', label: 'Courses', icon: 'courses' },
-  { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
-  { id: 'map', label: 'Carte', icon: 'map' },
+const NAV_GROUPS: {
+  label: string;
+  items: { id: NavTab; label: string; icon: GeometricMarkIcon }[];
+}[] = [
+  {
+    label: 'Activité',
+    items: [
+      { id: 'dashboard', label: 'Vue générale', icon: 'dashboard' },
+      { id: 'planning', label: 'Planning', icon: 'planning' },
+      { id: 'courses', label: 'Courses', icon: 'courses' },
+    ],
+  },
+  {
+    label: 'Analyse',
+    items: [
+      { id: 'analytics', label: 'Analytics', icon: 'analytics' },
+      { id: 'restaurants', label: 'Restaurants', icon: 'restaurants' },
+      { id: 'map', label: 'Carte', icon: 'map' },
+    ],
+  },
 ];
 
 const MOBILE_PRIMARY_ITEMS: {
@@ -44,22 +52,24 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   collapsed: boolean;
-  onToggleCollapse: () => void;
   onOpenSearch: () => void;
+  onOpenImport: () => void;
   runsCount: number;
   ordersCount: number;
   planningCount: number;
+  lastSync: Date | null;
 }
 
 export function Sidebar({
   activeTab,
   onSelectTab,
   collapsed,
-  onToggleCollapse,
   onOpenSearch,
+  onOpenImport,
   runsCount,
   ordersCount,
   planningCount,
+  lastSync,
 }: SidebarProps) {
   const mobileMoreRef = useRef<HTMLDetailsElement | null>(null);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -87,163 +97,128 @@ export function Sidebar({
     };
   }, [mobileMoreOpen]);
 
+  const renderNavItem = (item: {
+    id: NavTab;
+    label: string;
+    icon: GeometricMarkIcon;
+  }) => (
+    <button
+      type="button"
+      key={item.id}
+      onClick={() => onSelectTab(item.id)}
+      aria-current={activeTab === item.id ? 'page' : undefined}
+      aria-label={collapsed ? item.label : undefined}
+      title={collapsed ? item.label : undefined}
+      className={cn(
+        'desktop-nav-item nav-item flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',
+        collapsed && 'justify-center px-0'
+      )}
+    >
+      <GeometricMark icon={item.icon} size="md" className="nav-icon shrink-0 text-[var(--muted)]" />
+      {!collapsed && (
+        <>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {item.id === 'planning' && planningCount > 0 && (
+            <span className="text-xs tabular-nums text-[var(--muted)]">
+              {planningCount}
+            </span>
+          )}
+        </>
+      )}
+    </button>
+  );
+
   return (
     <>
       <aside
         className={cn(
-          'sidebar-shell sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-200 md:flex',
-          collapsed ? 'w-[76px]' : 'w-[240px]'
+          'hidden h-full shrink-0 flex-col gap-5 overflow-y-auto pb-4 pt-2 transition-[width] duration-200 md:flex',
+          collapsed ? 'w-[72px] px-3' : 'w-[248px] px-3'
         )}
       >
-        <div
+        <button
+          type="button"
           className={cn(
-            'flex h-[72px] items-center border-b border-[var(--line)] px-5',
-            collapsed && 'justify-center px-2'
+            'flex h-14 shrink-0 cursor-pointer items-center px-3 text-left',
+            collapsed && 'justify-center px-0'
           )}
+          onClick={() => onSelectTab('dashboard')}
+          aria-label="V2Liv, vue générale"
         >
-          <button
-            type="button"
-            className="min-w-0 text-left"
-            onClick={() => onSelectTab('dashboard')}
-            aria-label="V2Liv, vue générale"
-          >
-            <span className="brand-wordmark">V2LIV</span>
-            {!collapsed && (
-              <span className="mt-1 block font-mono text-[9px] tracking-[0.16em] text-[var(--muted)]">
-                DELIVERY INTELLIGENCE
-              </span>
-            )}
-          </button>
-        </div>
+          <span className="brand-wordmark">{collapsed ? 'V2' : 'V2LIV'}</span>
+        </button>
 
-        {!collapsed && (
-          <button
-            type="button"
+        <div className={cn('flex shrink-0 flex-col gap-2', collapsed && 'items-center')}>
+          <Button
+            onClick={onOpenImport}
+            size={collapsed ? 'icon' : 'default'}
+            title="Importer les courses depuis des captures d’écran"
+            aria-label="Importer les courses depuis des images"
+            className={collapsed ? 'h-9 w-9' : 'h-9 w-full'}
+          >
+            <Upload size={15} strokeWidth={1.7} />
+            {!collapsed && 'Importer images'}
+          </Button>
+          <Button
+            variant="outline"
+            size={collapsed ? 'icon' : 'default'}
             onClick={onOpenSearch}
-            className="mx-4 mt-6 flex h-9 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] px-3 text-left text-xs text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
             aria-label="Rechercher dans V2Liv"
+            title="Rechercher (⌘K)"
+            className={
+              collapsed
+                ? 'h-9 w-9'
+                : 'h-9 w-full justify-start px-3 font-normal text-[var(--muted)]'
+            }
           >
-            <Search size={14} strokeWidth={1.7} aria-hidden="true" />
-            <span className="flex-1">Rechercher</span>
-            <kbd className="border border-[var(--line)] px-1.5 py-0.5 font-mono text-[9px]">
-              ⌘K
-            </kbd>
-          </button>
-        )}
-
-        <div className={cn('px-4 pt-8', collapsed && 'px-2 pt-6')}>
-          {!collapsed && <p className="eyebrow mb-3 px-2">Espace de travail</p>}
-          <nav className="space-y-1" aria-label="Navigation principale">
-            {NAV_ITEMS.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={(event) => {
-                    onSelectTab(item.id);
-                    setMobileMoreOpen(false);
-                    event.currentTarget
-                      .closest('nav')
-                      ?.querySelector('details.mobile-more')
-                      ?.removeAttribute('open');
-                  }}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={collapsed ? item.label : undefined}
-                  title={collapsed ? item.label : undefined}
-                  className={cn(
-                    'desktop-nav-item nav-item flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-xs font-medium transition-colors',
-                    collapsed && 'justify-center px-0'
-                  )}
-                >
-                  <GeometricMark
-                    icon={item.icon}
-                    size="md"
-                    className="nav-icon shrink-0 text-[var(--muted)]"
-                  />
-                  {!collapsed && (
-                    <>
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {item.id === 'planning' && planningCount > 0 && (
-                        <span className="font-mono text-[10px] tabular-nums opacity-70">
-                          {planningCount}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+            <Search size={15} strokeWidth={1.7} />
+            {!collapsed && (
+              <>
+                <span className="flex-1 text-left">Rechercher</span>
+                <kbd className="font-sans text-[11px]">⌘K</kbd>
+              </>
+            )}
+          </Button>
         </div>
 
-        <div className={cn('mt-auto px-4 pb-4', collapsed && 'px-2')}>
+        <nav className="space-y-5" aria-label="Navigation principale">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              {!collapsed && <p className="eyebrow mb-2 px-3">{group.label}</p>}
+              <div className="space-y-1">{group.items.map(renderNavItem)}</div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="mt-auto space-y-3">
           {!collapsed && (
-            <div className="mb-4 border-t border-[var(--line)] pt-4">
-              <p className="eyebrow mb-3 px-2">Vue d&apos;ensemble</p>
-              <div className="grid grid-cols-2 gap-2 px-2">
-                <div>
-                  <p className="font-mono text-base font-medium tabular-nums text-[var(--ink)]">
-                    {runsCount}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--muted)]">services</p>
-                </div>
-                <div>
-                  <p className="font-mono text-base font-medium tabular-nums text-[var(--ink)]">
-                    {ordersCount}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--muted)]">courses</p>
-                </div>
+            <div className="grid grid-cols-2 gap-2 border-t border-[var(--line)] px-3 pt-4">
+              <div>
+                <p className="stat-number text-base font-semibold text-[var(--ink)]">
+                  {runsCount}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--muted)]">trajets</p>
+              </div>
+              <div>
+                <p className="stat-number text-base font-semibold text-[var(--ink)]">
+                  {ordersCount}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--muted)]">courses</p>
               </div>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('settings')}
-            aria-current={activeTab === 'settings' ? 'page' : undefined}
-            aria-label={collapsed ? 'Paramètres' : undefined}
-            title={collapsed ? 'Paramètres' : undefined}
-            className={cn(
-              'desktop-nav-item nav-item flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-xs font-medium transition-colors',
-              collapsed && 'justify-center px-0'
-            )}
-          >
-            <GeometricMark
-              icon="settings"
-              size="md"
-              className="nav-icon shrink-0 text-[var(--muted)]"
-            />
-            {!collapsed && <span>Paramètres</span>}
-          </button>
-
-          <div
-            className={cn(
-              'mt-3 flex items-center justify-between border-t border-[var(--line)] pt-3',
-              collapsed && 'justify-center'
-            )}
-          >
-            {!collapsed && (
-              <span className="flex items-center gap-2 text-[10px] text-[var(--muted)]">
-                <span className="status-dot h-1.5 w-1.5 rounded-full" />
-                Données synchronisées
-              </span>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onToggleCollapse}
-              className="h-8 w-8 text-[var(--muted)] hover:text-[var(--ink)]"
-              aria-label={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-              title={collapsed ? 'Déplier le menu' : 'Réduire le menu'}
-            >
-              {collapsed ? (
-                <ChevronRight size={15} strokeWidth={1.7} />
-              ) : (
-                <ChevronLeft size={15} strokeWidth={1.7} />
-              )}
-            </Button>
-          </div>
+          {renderNavItem({ id: 'settings', label: 'Paramètres', icon: 'settings' })}
+          {!collapsed && (
+            <p className="flex items-center gap-2 px-3 text-[11px] text-[var(--muted)]">
+              {lastSync && <span className="status-dot h-1.5 w-1.5 rounded-full" />}
+              {lastSync
+                ? `Synchronisé à ${lastSync.toLocaleTimeString('fr-FR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : 'Pas encore synchronisé'}
+            </p>
+          )}
         </div>
       </aside>
 

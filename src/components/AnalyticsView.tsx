@@ -1,15 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
   Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
-  YAxis,
 } from 'recharts';
 import type {
   DeliveryRun,
@@ -24,24 +19,29 @@ import {
   formatNumber,
   splitPlanningByDate,
 } from '../lib/analytics';
+import type { ChartPreferences } from '../lib/chartPreferences';
+import { PeriodBarChart } from './PeriodBarChart';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { Badge } from './ui/badge';
-import { GeometricMark } from './ui/geometric-mark';
 
 interface AnalyticsViewProps {
   runs: DeliveryRun[];
   planning: PlanningEntry[];
   hideAmounts: boolean;
+  chartPreferences: ChartPreferences;
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  Simple: 'var(--accent-orange)',
-  Double: 'var(--accent-yellow)',
-  Triple: 'var(--accent-lime)',
-};
+const HOURLY_SERIES = [
+  { dataKey: 'value', label: 'Taux horaire', color: 'var(--chart-secondary)' },
+];
 
-const PIE_TYPE_COLORS: Record<string, string> = {
+const EXTRA_SERIES = [
+  { dataKey: 'bonuses', label: 'Primes', color: 'var(--chart-primary)' },
+  { dataKey: 'tips', label: 'Pourboires', color: 'var(--chart-secondary)' },
+];
+
+const TYPE_COLORS: Record<string, string> = {
   Simple: 'var(--chart-run-simple)',
   Double: 'var(--chart-run-double)',
   Triple: 'var(--chart-run-triple)',
@@ -51,6 +51,7 @@ export function AnalyticsView({
   runs,
   planning,
   hideAmounts,
+  chartPreferences,
 }: AnalyticsViewProps) {
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
 
@@ -125,21 +126,60 @@ export function AnalyticsView({
   }, [runs]);
 
   const chartData = useMemo(() => {
-    const slice =
-      granularity === 'day'
-        ? periodSummaries.slice(-21)
-        : granularity === 'week'
-          ? periodSummaries.slice(-16)
-          : periodSummaries;
-    return slice.map((s) => ({
+    const visible =
+      chartPreferences.scroll || granularity === 'month' || granularity === 'year'
+        ? periodSummaries
+        : periodSummaries.slice(granularity === 'day' ? -21 : -16);
+    return visible.map((s) => ({
+      id: s.key,
       label: s.label,
       subLabel: s.subLabel,
-      hourlyRate: Number(s.hourlyRate.toFixed(2)),
-      euroPerKm: Number(s.euroPerKm.toFixed(2)),
+      value: s.hourlyRate,
       totalPay: s.totalPay,
       hours: s.hoursWorked,
+      tips: s.tips,
+      bonuses: s.bonuses,
     }));
-  }, [periodSummaries, granularity]);
+  }, [periodSummaries, granularity, chartPreferences.scroll]);
+
+  const extraData = useMemo(
+    () => chartData.map((point) => ({ ...point, value: point.tips + point.bonuses })),
+    [chartData]
+  );
+
+  const extras = useMemo(() => {
+    const runCount = runs.filter((run) => run.orderCount > 0).length;
+    const tipped = runs.filter((run) => run.tip > 0);
+    const boosted = runs.filter((run) => run.bonus > 0);
+    const tips = tipped.reduce((sum, run) => sum + run.tip, 0);
+    const bonuses = boosted.reduce((sum, run) => sum + run.bonus, 0);
+    return {
+      tips,
+      bonuses,
+      tippedRuns: tipped.length,
+      tippedPct: runCount > 0 ? (tipped.length / runCount) * 100 : 0,
+      averageTip: tipped.length > 0 ? tips / tipped.length : 0,
+      bonusDays: new Set(boosted.map((run) => run.date)).size,
+      boostedRuns: boosted.length,
+      bestTip: tipped.reduce<DeliveryRun | null>(
+        (best, run) => (best === null || run.tip > best.tip ? run : best),
+        null
+      ),
+    };
+  }, [runs]);
+
+  const weekdayData = useMemo(
+    () =>
+      weekdayStats.map((day) => ({
+        ...day,
+        id: String(day.dayIndex),
+        label: day.shortName,
+        value: day.hourlyRate,
+      })),
+    [weekdayStats]
+  );
+  // Les jours de la semaine ne sont pas une chronologie : pas de moyenne mobile.
+  const weekdayPreferences = { ...chartPreferences, movingAverage: false, scroll: false };
 
   return (
     <div className="space-y-5">
@@ -149,7 +189,7 @@ export function AnalyticsView({
           <Card key={t.name}>
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
                   <span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: TYPE_COLORS[t.name] }}
@@ -160,7 +200,7 @@ export function AnalyticsView({
                   {t.count} trajets ({t.orders} cmd)
                 </Badge>
               </div>
-              <p className="stat-number mt-3 text-[22px] font-medium text-zinc-950">
+              <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                 {formatCurrency(t.revenue, hideAmounts)}
               </p>
               <p className="mt-1.5 text-xs text-zinc-500 tabular-nums">
@@ -172,22 +212,21 @@ export function AnalyticsView({
         ))}
       </div>
 
-      {/* Records & Extremes */}
+      {/* Records */}
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-400">
-            Records & Extremes
+          <h2 className="mt-2 text-sm font-semibold tracking-tight text-[var(--ink)]">
+            Records
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {records.bestSimple && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Simple la plus rentable</span>
-                  <GeometricMark icon="run-simple" className="text-[var(--accent-orange-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleure simple</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatCurrency(records.bestSimple.gainReal, hideAmounts)}
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800 truncate">
@@ -204,11 +243,10 @@ export function AnalyticsView({
           {records.bestDouble && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Double la plus rentable</span>
-                  <GeometricMark icon="run-double" className="text-[var(--accent-yellow-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleure double</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatCurrency(records.bestDouble.gainReal, hideAmounts)}
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800 truncate">
@@ -225,11 +263,10 @@ export function AnalyticsView({
           {records.bestTriple && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Triple la plus rentable</span>
-                  <GeometricMark icon="run-triple" className="text-[var(--accent-lime-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleure triple</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatCurrency(records.bestTriple.gainReal, hideAmounts)}
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800 truncate">
@@ -246,11 +283,10 @@ export function AnalyticsView({
           {records.longestRun && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Course la plus longue</span>
-                  <GeometricMark icon="map" className="text-[var(--accent-orange-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Plus longue</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatNumber(records.longestRun.distanceReal, 2)} km
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800 truncate">
@@ -267,11 +303,10 @@ export function AnalyticsView({
           {records.bestEuroPerKm && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Meilleur ratio €/km</span>
-                  <GeometricMark icon="analytics" className="text-[var(--accent-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleur €/km</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatNumber(records.bestEuroPerKm.euroPerKm, 2)} €/km
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800 truncate">
@@ -289,11 +324,10 @@ export function AnalyticsView({
           {records.bestDayByPay && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Meilleure journée (Net)</span>
-                  <GeometricMark icon="planning" className="text-[var(--accent-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleure journée</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {formatCurrency(records.bestDayByPay.totalPay, hideAmounts)}
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800">
@@ -311,11 +345,10 @@ export function AnalyticsView({
           {records.bestDayByHourly && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Record Taux Horaire</span>
-                  <GeometricMark icon="analytics" className="text-[var(--accent-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Meilleur taux horaire</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {hideAmounts
                     ? '•• €/h'
                     : `${formatNumber(records.bestDayByHourly.hourlyRate, 2)} €/h`}
@@ -334,11 +367,10 @@ export function AnalyticsView({
           {records.busiestDay && (
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-zinc-400">
-                  <span>Journée la plus chargée</span>
-                  <GeometricMark icon="planning" className="text-[var(--accent-yellow-ink)]" />
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Plus chargée</span>
                 </div>
-                <p className="stat-number mt-3 text-xl font-medium text-zinc-950">
+                <p className="stat-number mt-3 text-2xl font-semibold text-zinc-950">
                   {records.busiestDay.ordersCount} commandes
                 </p>
                 <p className="mt-1 text-xs font-medium text-zinc-800">
@@ -355,15 +387,10 @@ export function AnalyticsView({
       </div>
 
       {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-4">
-            <div>
-              <CardTitle>Évolution du Taux Horaire (€/h)</CardTitle>
-              <p className="mt-1 text-xs text-zinc-500">
-                Base 7,50 €/h + gains des courses / heures réalisées
-              </p>
-            </div>
+            <CardTitle>Taux horaire</CardTitle>
             <Tabs
               value={granularity}
               onValueChange={(v) => setGranularity(v as PeriodGranularity)}
@@ -376,137 +403,126 @@ export function AnalyticsView({
               </TabsList>
             </Tabs>
           </CardHeader>
-
           <CardContent>
-            <div className="h-[240px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ left: -14 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="var(--line)"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                    tickFormatter={(v) => (hideAmounts ? '••' : `${v}€`)}
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'var(--surface-muted)' }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload || !payload.length) return null;
-                      const d = payload[0].payload;
-                      return (
-                        <div className="surface-card rounded-[3px] px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
-                          <p className="font-semibold text-zinc-950">
-                            {d.subLabel}
-                          </p>
-                          <p className="mt-1 text-zinc-600 tabular-nums">
-                            Taux horaire :{' '}
-                            <strong className="text-zinc-950">
-                              {hideAmounts ? '••' : `${d.hourlyRate} €/h`}
-                            </strong>
-                          </p>
-                          <p className="text-zinc-500 tabular-nums">
-                            {formatCurrency(d.totalPay, hideAmounts)} sur{' '}
-                            {formatNumber(d.hours, 1)}h
-                          </p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Bar
-                    dataKey="hourlyRate"
-                    fill="var(--accent-hot)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={24}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PeriodBarChart
+              data={chartData}
+              series={HOURLY_SERIES}
+              unit="€/h"
+              height={240}
+              hideAmounts={hideAmounts}
+              preferences={chartPreferences}
+              ariaLabel="Taux horaire par période"
+              renderTooltip={(point) => (
+                <div className="space-y-1 tabular-nums">
+                  <p className="font-semibold text-[var(--ink)]">{point.subLabel}</p>
+                  <p>{hideAmounts ? '•• €/h' : `${formatNumber(point.value, 2)} €/h`}</p>
+                  <p className="text-[var(--muted)]">
+                    {formatCurrency(point.totalPay, hideAmounts)} · {formatNumber(point.hours, 1)} h
+                  </p>
+                </div>
+              )}
+            />
           </CardContent>
         </Card>
 
-        {/* Weekday Join Performance */}
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-4">
-            <CardTitle>Rentabilité par Jour de la Semaine</CardTitle>
-            <p className="mt-1 text-xs text-zinc-500">
-              Jointure Planning × Livraisons (taux horaire moyen Lun → Dim)
-            </p>
+        <Card className="min-w-0">
+          <CardHeader className="min-h-[72px] justify-center pb-4">
+            <CardTitle>Taux horaire par jour</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-[240px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weekdayStats} margin={{ left: -14 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="var(--line)"
-                  />
-                  <XAxis
-                    dataKey="shortName"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                    tickFormatter={(v) => (hideAmounts ? '••' : `${v}€`)}
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'var(--surface-muted)' }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload || !payload.length) return null;
-                      const w = payload[0].payload;
-                      return (
-                        <div className="surface-card rounded-[3px] px-3 py-2 text-xs shadow-[0_12px_32px_rgba(17,17,19,0.12)]">
-                          <p className="font-semibold text-zinc-950">
-                            {w.dayName}
-                          </p>
-                          <p className="mt-1 text-zinc-600 tabular-nums">
-                            Taux moyen :{' '}
-                            <strong className="text-zinc-950">
-                              {hideAmounts ? '••' : `${w.hourlyRate} €/h`}
-                            </strong>
-                          </p>
-                          <p className="text-zinc-500 tabular-nums">
-                            {formatCurrency(w.totalPay, hideAmounts)} · {w.hoursWorked}h ·{' '}
-                            {w.ordersCount} cmd
-                          </p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Bar
-                    dataKey="hourlyRate"
-                    fill="var(--chart-secondary)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={26}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <PeriodBarChart
+              data={weekdayData}
+              series={HOURLY_SERIES}
+              unit="€/h"
+              height={240}
+              hideAmounts={hideAmounts}
+              preferences={weekdayPreferences}
+              ariaLabel="Taux horaire par jour de la semaine"
+              renderTooltip={(day) => (
+                <div className="space-y-1 tabular-nums">
+                  <p className="font-semibold text-[var(--ink)]">{day.dayName}</p>
+                  <p>{hideAmounts ? '•• €/h' : `${formatNumber(day.value, 2)} €/h`}</p>
+                  <p className="text-[var(--muted)]">
+                    {formatCurrency(day.totalPay, hideAmounts)} ·{' '}
+                    {formatNumber(day.hoursWorked, 1)} h · {day.ordersCount} courses
+                  </p>
+                </div>
+              )}
+            />
           </CardContent>
         </Card>
       </div>
 
+      {/* Tips and bonuses */}
+      {extras.tips + extras.bonuses > 0 && (
+        <Card className="min-w-0">
+          <CardHeader className="pb-4">
+            <CardTitle>Pourboires et primes</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <PeriodBarChart
+              data={extraData}
+              series={EXTRA_SERIES}
+              unit="€"
+              height={240}
+              hideAmounts={hideAmounts}
+              preferences={chartPreferences}
+              ariaLabel="Pourboires et primes par période"
+              renderTooltip={(point) => (
+                <div className="space-y-1 tabular-nums">
+                  <p className="font-semibold text-[var(--ink)]">{point.subLabel}</p>
+                  <p className="flex justify-between gap-4">
+                    <span className="text-[var(--muted)]">Pourboires</span>
+                    {formatCurrency(point.tips, hideAmounts)}
+                  </p>
+                  <p className="flex justify-between gap-4">
+                    <span className="text-[var(--muted)]">Primes</span>
+                    {formatCurrency(point.bonuses, hideAmounts)}
+                  </p>
+                </div>
+              )}
+            />
+            <dl className="grid grid-cols-1 content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
+              {[
+                {
+                  label: 'Pourboires',
+                  value: extras.tips,
+                  detail: `${formatNumber(extras.tippedPct, 0)}% des trajets · moy. ${formatCurrency(extras.averageTip, hideAmounts)}`,
+                },
+                {
+                  label: 'Primes',
+                  value: extras.bonuses,
+                  detail: `${extras.boostedRuns} trajets · ${extras.bonusDays} jours`,
+                },
+                ...(extras.bestTip
+                  ? [
+                      {
+                        label: 'Meilleur pourboire',
+                        value: extras.bestTip.tip,
+                        detail: `${extras.bestTip.restaurants.join(' + ')} · ${extras.bestTip.date}`,
+                      },
+                    ]
+                  : []),
+              ].map((item) => (
+                <div key={item.label} className="min-w-0 rounded-xl surface-inset p-3.5">
+                  <dt className="text-[11px] text-zinc-400">{item.label}</dt>
+                  <dd className="stat-number mt-1 text-lg font-medium text-zinc-950">
+                    {formatCurrency(item.value, hideAmounts)}
+                  </dd>
+                  <dd className="mt-0.5 truncate text-[11px] text-zinc-500 tabular-nums">
+                    {item.detail}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Pie Breakdown */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle>Répartition des Trajets</CardTitle>
-          <p className="text-xs text-zinc-500">
-            Proportion Simple / Double / Triple
-          </p>
+          <CardTitle>Répartition</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col sm:flex-row items-center gap-6">
           <div className="h-[180px] w-[220px]">
@@ -523,7 +539,7 @@ export function AnalyticsView({
                   {byRunType.map((entry) => (
                     <Cell
                       key={entry.name}
-                      fill={PIE_TYPE_COLORS[entry.name] || 'var(--chart-secondary)'}
+                      fill={TYPE_COLORS[entry.name] || 'var(--chart-secondary)'}
                     />
                   ))}
                 </Pie>
@@ -542,7 +558,7 @@ export function AnalyticsView({
                     className="h-2.5 w-2.5 rounded-[2px]"
                     style={{
                       backgroundColor:
-                        PIE_TYPE_COLORS[entry.name] || 'var(--chart-secondary)',
+                        TYPE_COLORS[entry.name] || 'var(--chart-secondary)',
                     }}
                   />
                   <span className="font-medium text-zinc-900">{entry.name}</span>

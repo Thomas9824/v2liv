@@ -8,6 +8,7 @@ import {
   formatNumber,
   getAvailableMonths,
 } from '../lib/analytics';
+import { PayExtras } from './PayExtras';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import {
@@ -26,7 +27,6 @@ import {
   TableRow,
 } from './ui/table';
 import { Badge } from './ui/badge';
-import { GeometricMark } from './ui/geometric-mark';
 
 interface RestaurantsViewProps {
   livraisons: Livraison[];
@@ -36,6 +36,7 @@ interface RestaurantsViewProps {
 type RestaurantSortKey =
   | 'count'
   | 'totalRevenue'
+  | 'tips'
   | 'avgRevenue'
   | 'euroPerKm'
   | 'avgDistance';
@@ -62,6 +63,7 @@ export function RestaurantsView({
 
     return filtered.slice().sort((a, b) => {
       if (sortBy === 'totalRevenue') return b.totalRevenue - a.totalRevenue;
+      if (sortBy === 'tips') return b.tips - a.tips;
       if (sortBy === 'avgRevenue') return b.avgRevenue - a.avgRevenue;
       if (sortBy === 'euroPerKm') return b.euroPerKm - a.euroPerKm;
       if (sortBy === 'avgDistance') return b.avgDistance - a.avgDistance;
@@ -78,13 +80,6 @@ export function RestaurantsView({
     <Card>
       <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)]">
-            <GeometricMark
-              icon="restaurants"
-              size="md"
-              className="text-[var(--accent-hot)]"
-            />
-          </div>
           <div>
             <CardTitle>
               Restaurants ({restaurants.length})
@@ -133,6 +128,7 @@ export function RestaurantsView({
             <SelectContent>
               <SelectItem value="count">Plus de livraisons</SelectItem>
               <SelectItem value="totalRevenue">Revenu total</SelectItem>
+              <SelectItem value="tips">Pourboires</SelectItem>
               <SelectItem value="avgRevenue">Gain moyen</SelectItem>
               <SelectItem value="euroPerKm">Rentabilité (€/km)</SelectItem>
               <SelectItem value="avgDistance">Distance moyenne</SelectItem>
@@ -145,18 +141,18 @@ export function RestaurantsView({
         {restaurants.slice(0, 100).map((restaurant, index) => (
           <article
             key={restaurant.name}
-            className="surface-inset rounded-[3px] p-3"
+            className="surface-inset rounded-lg p-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-zinc-950">
-                  <span className="mr-1.5 font-mono text-[10px] text-zinc-400">
+                  <span className="mr-1.5 font-mono text-[11px] text-zinc-400">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   {restaurant.name}
                 </p>
                 {restaurant.uniqueAddresses > 0 && (
-                  <p className="mt-1 text-[10px] text-zinc-500">
+                  <p className="mt-1 text-[11px] text-zinc-500">
                     {restaurant.uniqueAddresses} adresses livrées
                   </p>
                 )}
@@ -165,12 +161,12 @@ export function RestaurantsView({
                 <span className="block text-xs font-semibold tabular-nums text-zinc-950">
                   {formatCurrency(restaurant.totalRevenue, hideAmounts)}
                 </span>
-                <span className="text-[10px] text-zinc-500">
+                <span className="text-[11px] text-zinc-500">
                   {restaurant.count} livraisons
                 </span>
               </p>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[10px]">
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px]">
               <div>
                 <p className="text-zinc-400">Groupées</p>
                 <p className="mt-0.5 tabular-nums text-zinc-700">
@@ -193,6 +189,12 @@ export function RestaurantsView({
                 </p>
               </div>
             </div>
+            <PayExtras
+              tip={restaurant.tips}
+              bonus={null}
+              hideAmounts={hideAmounts}
+              className="mt-2"
+            />
           </article>
         ))}
         {restaurants.length === 0 && (
@@ -210,7 +212,8 @@ export function RestaurantsView({
               <TableHead>Restaurant</TableHead>
               <TableHead className="text-right">Livraisons</TableHead>
               <TableHead className="text-right">Groupées</TableHead>
-              <TableHead className="text-right">Primes Totales</TableHead>
+              <TableHead className="text-right">Gains</TableHead>
+              <TableHead className="text-right">Pourboires</TableHead>
               <TableHead className="text-right">Part</TableHead>
               <TableHead className="text-right">Gain Moy.</TableHead>
               <TableHead className="text-right">Dist. Moy.</TableHead>
@@ -242,6 +245,9 @@ export function RestaurantsView({
                 <TableCell className="text-right font-medium text-zinc-900 tabular-nums">
                   {formatCurrency(r.totalRevenue, hideAmounts)}
                 </TableCell>
+                <TableCell className="text-right text-zinc-600 tabular-nums">
+                  {r.tips > 0 ? formatCurrency(r.tips, hideAmounts) : '—'}
+                </TableCell>
                 <TableCell className="text-right text-zinc-500 tabular-nums">
                   {formatNumber(r.revenueSharePct, 1)}%
                 </TableCell>
@@ -261,7 +267,7 @@ export function RestaurantsView({
             {restaurants.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={9}
+                  colSpan={10}
                   className="py-8 text-center text-zinc-400"
                 >
                   Aucun restaurant trouvé pour cette sélection.

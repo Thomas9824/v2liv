@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { DeliveryRun } from '../types/database';
 import { formatCurrency, formatNumber } from '../lib/analytics';
+import { PayExtras } from './PayExtras';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import {
@@ -62,10 +63,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
     <Card>
       <CardHeader className="flex flex-col items-stretch gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle>Derniers Trajets</CardTitle>
-          <p className="mt-1 text-xs text-zinc-500">
-            Commandes groupées jointes au planning et aux adresses géocodées
-          </p>
+          <CardTitle>Trajets récents</CardTitle>
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -99,7 +97,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
           return (
             <article
               key={run.id}
-              className="surface-inset rounded-[3px] p-3"
+              className="surface-inset rounded-lg p-3"
             >
               <div className="flex items-start gap-2.5">
                 <Checkbox
@@ -112,7 +110,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                   <p className="truncate text-xs font-semibold text-zinc-950">
                     {run.restaurants.join(' + ')}
                   </p>
-                  <p className="mt-0.5 truncate text-[10px] text-zinc-500">
+                  <p className="mt-0.5 truncate text-[11px] text-zinc-500">
                     {run.codes.join(' · ')}
                   </p>
                 </div>
@@ -120,7 +118,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                   {run.type}{run.orderCount > 1 ? ` ×${run.orderCount}` : ''}
                 </Badge>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[10px]">
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px]">
                 <div>
                   <p className="text-zinc-400">Date</p>
                   <p className="mt-0.5 font-medium text-zinc-800">
@@ -148,6 +146,12 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                   </p>
                 </div>
               </div>
+              <PayExtras
+                tip={run.tip}
+                bonus={run.bonus}
+                hideAmounts={hideAmounts}
+                className="mt-2 text-right"
+              />
             </article>
           );
         })}
@@ -209,7 +213,7 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                     <div>
                       <span className="text-zinc-900">{run.date}</span>
                       {run.shiftType && (
-                        <p className="text-[10px] text-zinc-400">
+                        <p className="text-[11px] text-zinc-400">
                           {run.shiftType} ({run.shiftHours}h)
                         </p>
                       )}
@@ -228,9 +232,10 @@ export function RecentRunsTable({ runs, hideAmounts }: RecentRunsTableProps) {
                   </TableCell>
                   <TableCell className="text-right font-semibold text-zinc-950 tabular-nums">
                     {formatCurrency(run.gainReal, hideAmounts)}
+                    <PayExtras tip={run.tip} bonus={run.bonus} hideAmounts={hideAmounts} />
                   </TableCell>
                   <TableCell className="text-right pr-5 tabular-nums">
-                    <Badge variant="outline">
+                    <Badge variant="subtle">
                       {formatNumber(run.euroPerKm, 2)} €/km
                     </Badge>
                   </TableCell>

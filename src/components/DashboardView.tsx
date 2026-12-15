@@ -24,6 +24,7 @@ import {
   parseFrenchDate,
   splitPlanningByDate,
 } from '../lib/analytics';
+import type { ChartPreferences } from '../lib/chartPreferences';
 import { RevenueFlowChart } from './RevenueFlowChart';
 import { PeriodBreakdownTable } from './PeriodBreakdownTable';
 import { RecentRunsTable } from './RecentRunsTable';
@@ -40,6 +41,7 @@ interface DashboardViewProps {
   hideAmounts: boolean;
   onToggleHide: () => void;
   onNavigate: (tab: NavTab) => void;
+  chartPreferences: ChartPreferences;
 }
 
 export function DashboardView({
@@ -50,6 +52,7 @@ export function DashboardView({
   hideAmounts,
   onToggleHide,
   onNavigate,
+  chartPreferences,
 }: DashboardViewProps) {
   const [revenuePeriod, setRevenuePeriod] = useState<'week' | 'month'>('week');
   const [forecastWeekSelection, setForecastWeekSelection] = useState<
@@ -112,6 +115,8 @@ export function DashboardView({
 
   const stats = useMemo(() => {
     const totalDeliveryPay = runs.reduce((acc, r) => acc + r.gainReal, 0);
+    const totalTips = runs.reduce((acc, r) => acc + r.tip, 0);
+    const totalBonuses = runs.reduce((acc, r) => acc + r.bonus, 0);
     const totalDistance = runs.reduce((acc, r) => acc + r.distanceReal, 0);
     const totalOrders = runs.reduce((acc, r) => acc + r.orderCount, 0);
     const groupedRuns = runs.filter((r) => r.orderCount > 1).length;
@@ -122,7 +127,8 @@ export function DashboardView({
     );
     const totalBasePay = totalHours * HOURLY_BASE_RATE;
     const totalNetPay = totalBasePay + totalDeliveryPay;
-    const avgPerRun = runs.length > 0 ? totalDeliveryPay / runs.length : 0;
+    const totalRuns = runs.filter((r) => r.orderCount > 0).length;
+    const avgPerRun = totalRuns > 0 ? totalDeliveryPay / totalRuns : 0;
     const baseSharePct = totalNetPay > 0 ? (totalBasePay / totalNetPay) * 100 : 0;
 
     const previousMonthKey = getMonthKey(
@@ -269,6 +275,9 @@ export function DashboardView({
 
     return {
       totalDeliveryPay,
+      totalRuns,
+      totalTips,
+      totalBonuses,
       totalBasePay,
       totalNetPay,
       totalDistance,
@@ -301,12 +310,12 @@ export function DashboardView({
       {/* Left Main Column */}
       <div className="xl:col-span-8 space-y-5">
         {/* Primary KPI Cards */}
-        <div className="dashboard-kpis grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          <Card className="min-w-0 accent-panel revenue-net-card border-transparent">
-            <CardContent className="relative z-10 flex h-full min-w-0 flex-col p-4 sm:p-4">
+        <div className="dashboard-kpis grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Card className="min-w-0 accent-panel revenue-net-card border-transparent md:col-span-2 lg:col-span-1">
+            <CardContent className="relative z-10 flex h-full min-w-0 flex-col p-5 sm:p-5">
               <div className="flex min-h-7 items-center justify-between">
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-ink)]/70">
-                  Revenu Net Total
+                <span className="text-xs font-medium text-[var(--accent-ink)]/70">
+                  Revenu net
                 </span>
                 <button
                   onClick={onToggleHide}
@@ -321,7 +330,7 @@ export function DashboardView({
                   )}
                 </button>
               </div>
-              <p className="stat-number mt-3 text-2xl font-medium text-[var(--accent-ink)] sm:text-[26px]">
+              <p className="stat-number mt-4 text-[28px] font-semibold leading-tight text-[var(--accent-ink)]">
                 {formatCurrency(stats.totalNetPay, hideAmounts)}
               </p>
               <div className="mt-auto flex min-h-8 items-center gap-2 pt-3 text-[11px] text-[var(--accent-ink)]/70">
@@ -334,15 +343,15 @@ export function DashboardView({
                   {stats.momDelta >= 0 ? '+' : ''}
                   {formatNumber(stats.momDelta, 1)}%
                 </Badge>
-                <span>mois préc. vs mois ant.</span>
+                <span>le mois dernier</span>
               </div>
             </CardContent>
           </Card>
 
           <Card className="min-w-0">
-            <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-4">
+            <CardContent className="flex h-full min-w-0 flex-col p-5 sm:p-5">
               <div className="flex min-h-7 min-w-0 items-center justify-between gap-1.5">
-                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
+                <span className="min-w-0 truncate text-xs font-medium text-zinc-400">
                   Revenu
                 </span>
                 <div className="flex shrink-0 gap-0.5">
@@ -350,7 +359,7 @@ export function DashboardView({
                     type="button"
                     size="sm"
                     variant={revenuePeriod === 'week' ? 'secondary' : 'ghost'}
-                    className="h-7 px-1.5 text-[10px]"
+                    className="h-7 px-1.5 text-[11px]"
                     aria-pressed={revenuePeriod === 'week'}
                     aria-label="Afficher le revenu de la semaine"
                     onClick={() => setRevenuePeriod('week')}
@@ -361,7 +370,7 @@ export function DashboardView({
                     type="button"
                     size="sm"
                     variant={revenuePeriod === 'month' ? 'secondary' : 'ghost'}
-                    className="h-7 px-1.5 text-[10px]"
+                    className="h-7 px-1.5 text-[11px]"
                     aria-pressed={revenuePeriod === 'month'}
                     aria-label="Afficher le revenu du mois"
                     onClick={() => setRevenuePeriod('month')}
@@ -370,7 +379,7 @@ export function DashboardView({
                   </Button>
                 </div>
               </div>
-              <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
+              <p className="stat-number mt-4 truncate text-[28px] font-semibold leading-tight text-zinc-950">
                 {formatCurrency(
                   revenuePeriod === 'week' ? stats.weekRevenue : stats.monthRevenue,
                   hideAmounts
@@ -383,10 +392,10 @@ export function DashboardView({
           </Card>
 
           <Card className="min-w-0">
-            <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-4">
+            <CardContent className="flex h-full min-w-0 flex-col p-5 sm:p-5">
               <div className="flex min-h-7 min-w-0 items-center justify-between gap-1.5">
-                <span className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
-                  Prévision fin de semaine
+                <span className="min-w-0 truncate text-xs font-medium text-zinc-400">
+                  Prévision semaine
                 </span>
                 <div className="flex shrink-0 items-center">
                   <Button
@@ -416,11 +425,11 @@ export function DashboardView({
                   </Button>
                 </div>
               </div>
-              <p className="stat-number mt-3 truncate text-xl font-medium text-zinc-950 sm:text-[26px]">
+              <p className="stat-number mt-4 truncate text-[28px] font-semibold leading-tight text-zinc-950">
                 {formatCurrency(stats.weekForecast, hideAmounts)}
               </p>
-              <div className="mt-auto pt-3 text-[10px] leading-relaxed text-zinc-500">
-                <p className="mt-1">
+              <div className="mt-auto min-h-8 pt-3 text-[11px] text-zinc-500">
+                <p>
                   Semaine {formatNumber(stats.plannedHoursByShiftType.weekday, 1)}h
                   {' · '}Week-End {formatNumber(stats.plannedHoursByShiftType.weekend, 1)}h
                 </p>
@@ -435,13 +444,13 @@ export function DashboardView({
           granularity={granularity}
           onGranularityChange={onGranularityChange}
           hideAmounts={hideAmounts}
+          chartPreferences={chartPreferences}
         />
 
         {/* Period Breakdown Table (Jour / Semaine / Mois / Année) */}
         <PeriodBreakdownTable
           summaries={periodSummaries}
           granularity={granularity}
-          onGranularityChange={onGranularityChange}
           runs={runs}
           planning={realizedCourseShifts}
           hideAmounts={hideAmounts}
@@ -456,10 +465,7 @@ export function DashboardView({
         {/* Salary & Pay Breakdown */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle>Structure des Revenus</CardTitle>
-            <p className="text-xs text-zinc-500">
-              Répartition base horaire (7,50 €/h) et primes courses
-            </p>
+            <CardTitle>Structure</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Stacked proportion bar */}
@@ -499,6 +505,20 @@ export function DashboardView({
                   {formatCurrency(stats.totalDeliveryPay, hideAmounts)}
                 </span>
               </div>
+              {[
+                ['Dont pourboires', stats.totalTips],
+                ['Dont primes', stats.totalBonuses],
+              ].map(([label, amount]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between pl-3 text-[11px] text-zinc-500"
+                >
+                  <span>{label}</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(Number(amount), hideAmounts)}
+                  </span>
+                </div>
+              ))}
               <div className="flex items-center justify-between border-t border-zinc-950/[0.05] pt-2">
                 <span className="font-medium text-zinc-950">Total cumulé</span>
                 <span className="font-semibold text-zinc-950 tabular-nums">
@@ -511,7 +531,7 @@ export function DashboardView({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[10px] uppercase tracking-[0.12em] text-zinc-400">Taux Semaine</p>
+                <p className="text-[11px] text-zinc-400">Taux Semaine</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {hideAmounts
                     ? '•• €/h'
@@ -519,7 +539,7 @@ export function DashboardView({
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[10px] uppercase tracking-[0.12em] text-zinc-400">Taux Week-End</p>
+                <p className="text-[11px] text-zinc-400">Taux Week-End</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {hideAmounts
                     ? '•• €/h'
@@ -527,16 +547,16 @@ export function DashboardView({
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[10px] uppercase tracking-[0.12em] text-zinc-400">Trajets groupés</p>
+                <p className="text-[11px] text-zinc-400">Trajets groupés</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {stats.groupedRuns}{' '}
                   <span className="text-[11px] font-normal text-zinc-500">
-                    ({runs.length > 0 ? Math.round((stats.groupedRuns / runs.length) * 100) : 0}%)
+                    ({stats.totalRuns > 0 ? Math.round((stats.groupedRuns / stats.totalRuns) * 100) : 0}%)
                   </span>
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[10px] uppercase tracking-[0.12em] text-zinc-400">Distance totale</p>
+                <p className="text-[11px] text-zinc-400">Distance totale</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {formatNumber(stats.totalDistance, 0)} km
                 </p>
@@ -544,14 +564,14 @@ export function DashboardView({
             </div>
 
             <div className="rounded-xl surface-inset p-3">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+              <p className="text-[11px] text-zinc-400">
                 Volume global
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-2 text-[10px]">
+              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
                 <div className="min-w-0">
                   <p className="text-zinc-500">Trajets</p>
                   <p className="stat-number mt-0.5 truncate text-sm font-medium text-zinc-950">
-                    {runs.length.toLocaleString('fr-FR')}
+                    {stats.totalRuns.toLocaleString('fr-FR')}
                   </p>
                 </div>
                 <div className="min-w-0">
@@ -575,10 +595,7 @@ export function DashboardView({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-3">
             <div>
-              <CardTitle>Derniers Shifts</CardTitle>
-              <p className="mt-1 text-xs text-zinc-500">
-                Performance réelle par journée
-              </p>
+              <CardTitle>Shifts</CardTitle>
             </div>
             <Button
               variant="ghost"
@@ -590,7 +607,7 @@ export function DashboardView({
           </CardHeader>
           <CardContent className="space-y-2.5">
             {nextShift && (
-              <div className="rounded-xl border border-dashed border-zinc-950/15 bg-zinc-50/70 px-3 py-2.5 flex items-center justify-between text-xs">
+              <div className="surface-inset rounded-xl px-3 py-2.5 flex items-center justify-between text-xs">
                 <div>
                   <p className="font-medium text-zinc-900">
                     À venir · {nextShift.Date}

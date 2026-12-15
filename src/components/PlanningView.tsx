@@ -86,12 +86,12 @@ function DurationFields({
 
   return (
     <>
-      <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+      <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
         Heures
         <Select value={hours} onValueChange={onHoursChange}>
           <SelectTrigger
             aria-label={`Heures ${label}`}
-            className="h-11 w-full sm:h-8"
+            className="h-11 w-full sm:h-9"
           >
             <SelectValue placeholder="Heures" />
           </SelectTrigger>
@@ -104,12 +104,12 @@ function DurationFields({
           </SelectContent>
         </Select>
       </label>
-      <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+      <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
         Minutes
         <Select value={minutes} onValueChange={onMinutesChange}>
           <SelectTrigger
             aria-label={`Minutes ${label}`}
-            className="h-11 w-full sm:h-8"
+            className="h-11 w-full sm:h-9"
           >
             <SelectValue />
           </SelectTrigger>
@@ -333,20 +333,14 @@ export function PlanningView({
     <div className="space-y-5">
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2.5">
-            <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
-            <CardTitle>Ajouter un créneau</CardTitle>
-          </div>
-          <p className="text-xs text-zinc-500">
-            Choisissez les heures et les minutes par pas de 5 ; la durée sera enregistrée en heures décimales.
-          </p>
+          <CardTitle>Ajouter un créneau</CardTitle>
         </CardHeader>
         <CardContent>
           <form
             onSubmit={handleAddPlanning}
             className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]"
           >
-            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+            <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
               Date
               <Input
                 type="date"
@@ -362,7 +356,7 @@ export function PlanningView({
                 }}
               />
             </label>
-            <label className="block min-w-0 w-full space-y-1 text-[11px] text-zinc-500">
+            <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
               Type
               <Select
                 value={newType}
@@ -372,7 +366,7 @@ export function PlanningView({
               >
                 <SelectTrigger
                   aria-label="Type du créneau"
-                  className="h-11 w-full sm:h-8"
+                  className="h-11 w-full sm:h-9"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -395,7 +389,7 @@ export function PlanningView({
             <Button
               type="submit"
               disabled={creating}
-              className="h-11 w-full shrink-0 sm:h-8 sm:w-auto"
+              className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
             >
               <Plus className="h-3.5 w-3.5" />
               {creating ? 'Ajout…' : 'Ajouter'}
@@ -412,13 +406,10 @@ export function PlanningView({
       <Card>
         <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
-              <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
-            </div>
             <div>
-              <CardTitle>Planning & Shifts ({filtered.length})</CardTitle>
+              <CardTitle>Shifts ({filtered.length})</CardTitle>
               <p className="mt-1 text-xs text-zinc-500 tabular-nums">
-                Total : {formatNumber(totalHours, 2)}h · Base horaire 7,50 €/h incluse
+                {formatNumber(totalHours, 2)} h
               </p>
             </div>
           </div>
@@ -458,7 +449,7 @@ export function PlanningView({
                       <p className="text-xs font-semibold text-zinc-950">
                         {entry.Date}
                       </p>
-                      <p className="mt-1 text-[10px] tabular-nums text-zinc-500">
+                      <p className="mt-1 text-[11px] tabular-nums text-zinc-500">
                         {formatNumber(entry.Heure, 2)}h prévues
                       </p>
                     </div>
@@ -469,7 +460,7 @@ export function PlanningView({
                       {isUpcoming && <Badge variant="outline">À venir</Badge>}
                     </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-zinc-950/[0.07] pt-2.5 text-[10px]">
+                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px]">
                     <div>
                       <p className="text-zinc-400">Fixe</p>
                       <p className="mt-0.5 tabular-nums text-zinc-700">
@@ -514,7 +505,7 @@ export function PlanningView({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-10 flex-1 text-[var(--accent-hot)] hover:bg-[var(--accent-hot-soft)]"
+                      className="h-10 flex-1 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
                       onClick={() => openDeleteDialog(entry)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -616,7 +607,7 @@ export function PlanningView({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="text-[var(--accent-hot)] hover:bg-[var(--accent-hot-soft)]"
+                          className="text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
                           title="Supprimer le shift"
                           aria-label={`Supprimer le shift du ${p.Date}`}
                           onClick={() => openDeleteDialog(p)}
@@ -653,7 +644,7 @@ export function PlanningView({
                 </DialogDescription>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
                   Date
                   <Input
                     type="date"
@@ -671,7 +662,7 @@ export function PlanningView({
                     }}
                   />
                 </label>
-                <label className="block min-w-0 space-y-1 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
                   Type
                   <Select
                     value={editType}
@@ -710,11 +701,11 @@ export function PlanningView({
                   variant="ghost"
                   disabled={savingDialog}
                   onClick={() => setSelectedEntry(null)}
-                  className="h-11 sm:h-8"
+                  className="h-11 sm:h-9"
                 >
                   Annuler
                 </Button>
-                <Button type="submit" disabled={savingDialog} className="h-11 sm:h-8">
+                <Button type="submit" disabled={savingDialog} className="h-11 sm:h-9">
                   {savingDialog ? 'Enregistrement…' : 'Enregistrer'}
                 </Button>
               </div>
@@ -741,14 +732,14 @@ export function PlanningView({
                   variant="ghost"
                   disabled={savingDialog}
                   onClick={() => setSelectedEntry(null)}
-                  className="h-11 sm:h-8"
+                  className="h-11 sm:h-9"
                 >
                   Annuler
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 border-red-200 text-red-700 hover:bg-red-50 sm:h-8"
+                  className="h-11 border-red-200 text-red-700 hover:bg-red-50 sm:h-9"
                   disabled={savingDialog}
                   onClick={handleDeletePlanning}
                 >

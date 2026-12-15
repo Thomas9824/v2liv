@@ -14,7 +14,6 @@ import {
   parseFrenchDate,
 } from '../lib/analytics';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import {
   Table,
   TableBody,
@@ -25,12 +24,12 @@ import {
 } from './ui/table';
 import { Badge } from './ui/badge';
 import { Dialog, DialogContent } from './ui/dialog';
+import { PayExtras } from './PayExtras';
 import { GeometricMark } from './ui/geometric-mark';
 
 interface PeriodBreakdownTableProps {
   summaries: PeriodSummary[];
   granularity: PeriodGranularity;
-  onGranularityChange: (g: PeriodGranularity) => void;
   runs: DeliveryRun[];
   planning: PlanningEntry[];
   hideAmounts: boolean;
@@ -39,7 +38,6 @@ interface PeriodBreakdownTableProps {
 export function PeriodBreakdownTable({
   summaries,
   granularity,
-  onGranularityChange,
   runs,
   planning,
   hideAmounts,
@@ -73,23 +71,8 @@ export function PeriodBreakdownTable({
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div>
-            <CardTitle>Détail par période</CardTitle>
-            <p className="mt-1 text-xs text-zinc-500">
-              Clique sur une ligne pour voir le détail des trajets et shifts
-            </p>
+            <CardTitle>Détail</CardTitle>
           </div>
-
-          <Tabs
-            value={granularity}
-            onValueChange={(v) => onGranularityChange(v as PeriodGranularity)}
-          >
-            <TabsList>
-              <TabsTrigger value="day">Jour</TabsTrigger>
-              <TabsTrigger value="week">Semaine</TabsTrigger>
-              <TabsTrigger value="month">Mois</TabsTrigger>
-              <TabsTrigger value="year">Année</TabsTrigger>
-            </TabsList>
-          </Tabs>
         </CardHeader>
 
         <CardContent className="p-0">
@@ -98,14 +81,14 @@ export function PeriodBreakdownTable({
               <button
                 key={period.key}
                 onClick={() => setSelectedPeriod(period)}
-                className="surface-inset w-full rounded-[3px] p-3 text-left transition-colors hover:brightness-[0.98]"
+                className="surface-inset w-full rounded-lg p-3 text-left transition-colors hover:brightness-[0.98]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold text-zinc-950">
                       {period.subLabel}
                     </p>
-                    <p className="mt-1 text-[10px] text-zinc-500">
+                    <p className="mt-1 text-[11px] text-zinc-500">
                       {period.runsCount} trajets · {period.ordersCount} commandes
                     </p>
                   </div>
@@ -113,14 +96,14 @@ export function PeriodBreakdownTable({
                     <p className="stat-number text-sm font-semibold text-zinc-950">
                       {formatCurrency(period.totalPay, hideAmounts)}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-zinc-500">
+                    <p className="mt-0.5 text-[11px] text-zinc-500">
                       {hideAmounts
                         ? '•• €/h'
                         : `${formatNumber(period.hourlyRate, 2)} €/h`}
                     </p>
                   </div>
                 </div>
-                <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2 text-[10px]">
+                <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2 text-[11px]">
                   <span className="text-zinc-500">
                     <span className="block text-zinc-400">Heures</span>
                     {formatNumber(period.hoursWorked, 1)}h
@@ -134,6 +117,12 @@ export function PeriodBreakdownTable({
                     {formatNumber(period.distanceKm, 1)} km
                   </span>
                 </div>
+                <PayExtras
+                  tip={period.tips}
+                  bonus={period.bonuses}
+                  hideAmounts={hideAmounts}
+                  className="mt-2"
+                />
               </button>
             ))}
           </div>
@@ -143,11 +132,12 @@ export function PeriodBreakdownTable({
                 <TableRow>
                   <TableHead className="pl-5">Période</TableHead>
                   <TableHead className="text-right">Heures</TableHead>
-                  <TableHead className="text-right">Fixe (7,50€/h)</TableHead>
+                  <TableHead className="text-right">Fixe</TableHead>
                   <TableHead className="text-right">Courses</TableHead>
+                  <TableHead className="text-right">Extras</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-right">Taux</TableHead>
-                  <TableHead className="text-right">Trajets / Cmd</TableHead>
+                  <TableHead className="text-right">Trajets</TableHead>
                   <TableHead className="text-right pr-5">Distance</TableHead>
                 </TableRow>
               </TableHeader>
@@ -173,6 +163,14 @@ export function PeriodBreakdownTable({
                     </TableCell>
                     <TableCell className="text-right text-zinc-600 tabular-nums">
                       {formatCurrency(p.deliveryPay, hideAmounts)}
+                    </TableCell>
+                    <TableCell
+                      className="text-right text-zinc-600 tabular-nums"
+                      title={`Pourboires ${formatCurrency(p.tips, hideAmounts)} · Primes ${formatCurrency(p.bonuses, hideAmounts)}`}
+                    >
+                      {p.tips + p.bonuses > 0
+                        ? formatCurrency(p.tips + p.bonuses, hideAmounts)
+                        : '—'}
                     </TableCell>
                     <TableCell className="text-right font-semibold text-zinc-950 tabular-nums">
                       {formatCurrency(p.totalPay, hideAmounts)}
@@ -246,6 +244,12 @@ export function PeriodBreakdownTable({
                     <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
                       {formatCurrency(selectedPeriod.deliveryPay, hideAmounts)}
                     </p>
+                    <PayExtras
+                      tip={selectedPeriod.tips}
+                      bonus={selectedPeriod.bonuses}
+                      hideAmounts={hideAmounts}
+                      className="mt-1"
+                    />
                   </div>
                   <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
                     <p className="text-zinc-500">Groupage trajets</p>
@@ -258,7 +262,7 @@ export function PeriodBreakdownTable({
 
                 {periodDetails.shifts.length > 0 && (
                   <div>
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 mb-2">
+                    <p className="text-[11px] font-medium text-zinc-400 mb-2">
                       Shifts Planning ({periodDetails.shifts.length})
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -272,7 +276,7 @@ export function PeriodBreakdownTable({
                 )}
 
                 <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 mb-2">
+                  <p className="text-[11px] font-medium text-zinc-400 mb-2">
                     Trajets ({periodDetails.runs.length})
                   </p>
                   <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200/80">
@@ -288,6 +292,7 @@ export function PeriodBreakdownTable({
                           <p className="text-[11px] text-zinc-400 tabular-nums">
                             {r.date} · {r.codes.join(', ')}
                           </p>
+                          <PayExtras tip={r.tip} bonus={r.bonus} hideAmounts={hideAmounts} />
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums sm:gap-3">
                           <Badge variant="secondary">{r.type}</Badge>

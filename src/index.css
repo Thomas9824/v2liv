@@ -4,6 +4,10 @@
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-accent: var(--accent);
+
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
 }
 
 :root {
@@ -15,7 +19,9 @@
   --ink: #0f0f0f;
   --ink-soft: #221e1f;
   --muted: #6d6667;
-  --line: #ded9da;
+  --line: #e8e4e5;
+  --badge-accent-bg: color-mix(in srgb, var(--accent-pink) 24%, var(--surface-raised));
+  --badge-accent-ink: var(--accent-pink-ink);
   --accent: var(--accent-pink);
   --accent-strong: var(--accent-pink-ink);
   --accent-ink: var(--accent-pink-ink);
@@ -58,8 +64,8 @@
   --color-zinc-100: #ededed;
   --color-zinc-200: #e1ddde;
   --color-zinc-300: #cbc5c6;
-  --color-zinc-400: #aaa2a4;
-  --color-zinc-500: #7c7375;
+  --color-zinc-400: #7a7173;
+  --color-zinc-500: #6d6467;
   --color-zinc-600: #62595b;
   --color-zinc-700: #4e4547;
   --color-zinc-800: #382f31;
@@ -87,13 +93,20 @@ html[data-theme="dark"] {
   --ink: #ededed;
   --ink-soft: #d3cecf;
   --muted: #aaa2a4;
-  --line: #4c4244;
+  --line: #423a3c;
+  --badge-accent-bg: color-mix(in srgb, var(--accent-pink) 18%, var(--surface-raised));
+  --badge-accent-ink: #f7c4ff;
+  --chart-run-simple: var(--muted);
+  --status-error: var(--accent-pink);
+  --status-warning: var(--accent-yellow);
+  --status-success: #b6d96a;
+  --status-error-bg: color-mix(in srgb, var(--accent-pink) 14%, var(--surface));
 
   --color-zinc-50: #2a2526;
   --color-zinc-100: #322c2d;
   --color-zinc-200: #40393a;
   --color-zinc-300: #52484a;
-  --color-zinc-400: #817879;
+  --color-zinc-400: #9a9193;
   --color-zinc-500: #a49c9e;
   --color-zinc-600: #bdb7b8;
   --color-zinc-700: #d0cccd;
@@ -165,10 +178,55 @@ html[data-theme="dark"] {
   color: var(--ink);
 }
 
-.rounded-2xl,
-.rounded-xl,
-.rounded-lg {
-  border-radius: 7px;
+/* The sidebar sits on the canvas; content lives in one rounded panel above it. */
+.app-panel {
+  background: var(--surface);
+}
+
+@media (min-width: 768px) {
+  .app-panel {
+    margin: 0.5rem 0.5rem 0.5rem 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+}
+
+/* Inside a card, "surface" is the card itself, so sticky cells and inputs match it. */
+.surface-card {
+  --surface: var(--surface-raised);
+}
+
+.view-enter {
+  animation: content-arrive 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.notice-region {
+  position: fixed;
+  z-index: 60;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  pointer-events: none;
+}
+
+.notice {
+  padding: 0.75rem 1.125rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  animation: menu-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 767px) {
+  .notice-region {
+    right: 0;
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    left: 0;
+    display: flex;
+    justify-content: center;
+  }
 }
 
 .app-grain {
@@ -176,30 +234,18 @@ html[data-theme="dark"] {
 }
 
 .stat-number {
-  font-family: var(--font-mono);
-  letter-spacing: -0.055em;
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
 }
 
 .surface-inset {
-  border: 1px solid var(--line);
-  background: var(--surface-muted);
+  background: color-mix(in srgb, var(--surface-muted) 55%, var(--surface-raised));
 }
 
 .surface-card {
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--ink);
-  box-shadow: 0 1px 2px rgb(20 20 18 / 3%);
-  transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
-}
-
-.surface-card:hover {
-  border-color: color-mix(in srgb, var(--ink) 18%, var(--line));
-  box-shadow: 0 4px 14px rgb(20 20 18 / 5%);
 }
 
 .accent-panel {
@@ -241,6 +287,14 @@ html[data-theme="dark"] {
   }
 }
 
+.chart-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
+}
+
 @keyframes content-arrive {
   from {
     opacity: 0;
@@ -250,14 +304,6 @@ html[data-theme="dark"] {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.dashboard-layout > * {
-  animation: content-arrive 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.dashboard-layout > *:nth-child(2) {
-  animation-delay: 80ms;
 }
 
 .brand-wordmark {
@@ -388,22 +434,13 @@ html[data-theme="dark"] {
 
 .eyebrow {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.63rem;
-  font-weight: 600;
-  letter-spacing: 0.13em;
+  font-size: 0.75rem;
+  font-weight: 500;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .app-topbar {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--canvas) 94%, transparent);
-  backdrop-filter: blur(14px);
-}
-
-.sidebar-shell {
-  border-right: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -439,7 +476,7 @@ html[data-theme="dark"] {
 }
 
 .desktop-nav-item[aria-current="page"] {
-  background: var(--nav-active-bg);
+  background: var(--surface-raised);
 }
 
 .desktop-nav-item[aria-current="page"] .nav-icon {
@@ -634,12 +671,12 @@ html[data-theme="dark"] {
 }
 
 .nav-item:hover {
-  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
 }
 
 .desktop-nav-item[aria-current="page"]:hover {
-  background: color-mix(in srgb, var(--accent-hot) 18%, var(--surface));
+  background: var(--surface-raised);
 }
 
 .nav-item[aria-current="page"] {
@@ -889,13 +926,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .mobile-table-scroll > table {
     min-width: max-content;
   }
-
-  .surface-card:hover {
-    border-color: var(--line);
-    box-shadow: 0 1px 2px rgb(20 20 18 / 3%);
-    transform: none;
-  }
-
 }
 
 @layer base {
@@ -920,6 +950,5 @@ html[data-theme="dark"] .leaflet-tile-pane {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transform: none !important;
   }
 }
