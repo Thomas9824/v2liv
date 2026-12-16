@@ -3,14 +3,14 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-text)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:translate-y-px',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-pill text-xs font-medium tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-text)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:translate-y-px',
   {
     variants: {
       variant: {
         default:
-          'bg-[var(--ink)] text-[var(--canvas)] hover:bg-[var(--ink-soft)]',
+          'bg-[var(--pop)] text-[var(--pop-ink)] hover:bg-[color-mix(in_srgb,var(--pop)_88%,var(--pop-ink))]',
         outline:
-          'border border-[var(--line)] bg-[var(--surface-raised)] text-[var(--ink)] hover:bg-[var(--surface-muted)]',
+          'border border-[var(--field-line)] bg-[var(--field)] text-[var(--ink)] hover:bg-[var(--surface-muted)]',
         secondary:
           'bg-[var(--surface-muted)] text-[var(--ink)] hover:bg-[var(--line)]',
         ghost: 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]',

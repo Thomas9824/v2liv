@@ -16,6 +16,13 @@ function readPalette(id, mode) {
   throw new Error(`${id} ${mode} introuvable`);
 }
 
+/** Same result as color-mix(in srgb, a share%, b). */
+const mix = (a, share, b) =>
+  `#${[1, 3, 5]
+    .map((at) => parseInt(a.slice(at, at + 2), 16) * share + parseInt(b.slice(at, at + 2), 16) * (1 - share))
+    .map((value) => Math.round(value).toString(16).padStart(2, '0'))
+    .join('')}`;
+
 const readable = (text, background, name) =>
   assert.ok(
     getContrast(text, background) >= 4.5,
@@ -35,6 +42,27 @@ test('every palette is readable in both modes', () => {
       readable(p['accent-ink'], p.accent, `${name} accent-ink`);
       readable(p['accent-text'], p['surface-muted'], `${name} accent-text/muted`);
       readable(p['accent-text'], p['surface-raised'], `${name} accent-text/card`);
+      // Bands of the lists and date tiles of src/index.css.
+      const band = p.band ?? mix(p.accent, 0.09, p['surface-raised']);
+      readable(p.muted, band, `${name} muted/band`);
+      readable(p.ink, p.tint ?? mix(p.accent, 0.14, p['surface-raised']), `${name} ink/tint`);
+      if (p.field) {
+        readable(p.ink, p.field, `${name} ink/field`);
+        readable(p.muted, p.field, `${name} muted/field`);
+      }
+      if (!p.rail) continue;
+      readable(p['pop-ink'], p.pop, `${name} pop`);
+      // Large text only.
+      assert.ok(getContrast(p.figure, p['surface-raised']) >= 3, `${name} figure`);
+      for (const background of ['rail', 'rail-raised']) {
+        readable(p['rail-ink'], p[background], `${name} rail-ink/${background}`);
+        readable(p['rail-muted'], p[background], `${name} rail-muted/${background}`);
+      }
+      readable(p['rail-accent'], p['rail-raised'], `${name} rail-accent`);
+      for (const [shape, background] of [['pop', 'rail'], ['chart-accent', 'surface-raised'], ['chart-base', 'surface-raised']]) {
+        const contrast = getContrast(p[shape], p[background]);
+        assert.ok(contrast >= 1.55, `${name} ${shape} on ${background} = ${contrast.toFixed(2)}`);
+      }
     }
   }
 });
@@ -56,7 +84,7 @@ test('a custom colour that already works is kept as chosen', () => {
 
 test('a broken stored choice falls back to the default', () => {
   for (const stored of [null, '', 'null', '{', '{"id":"inconnu"}', '{"custom":"red"}']) {
-    assert.deepEqual(parsePaletteChoice(stored), { id: 'origine', custom: '#5b2bff' }, String(stored));
+    assert.deepEqual(parsePaletteChoice(stored), { id: 'ciel', custom: '#5b2bff' }, String(stored));
   }
   assert.deepEqual(parsePaletteChoice('{"id":"volt","custom":"#112233"}'), { id: 'volt', custom: '#112233' });
 });

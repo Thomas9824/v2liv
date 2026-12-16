@@ -1,18 +1,23 @@
-import { useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
+import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { DeliveryRun, PlanningEntry } from '../types/database';
 import {
   HOURLY_BASE_RATE,
+  buildPeriodSummaries,
   formatCurrency,
   formatMonthKeyLabel,
   formatNumber,
   getMonthKey,
   parseFrenchDate,
+  splitPlanningByDate,
 } from '../lib/analytics';
 import {
   getPlanningDuration,
   getPlanningDurationParts,
 } from '../lib/planningDuration';
+import { formatDayName } from '../lib/display';
+import { getNextShiftAnswer } from '../lib/nextShift';
+import { estimateShift, formatDuration, getShiftRates } from '../lib/week';
 import { cn } from '../lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
@@ -24,8 +29,9 @@ import {
   TableHeader,
   TableRow,
 } from './ui/table';
-import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Money } from './ui/money';
+import { Overview } from './ui/overview';
 import { Input } from './ui/input';
 import {
   Dialog,
@@ -41,8 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from './ui/select';
-import { GeometricMark } from './ui/geometric-mark';
-import { ListDetails, ListGroupHeader, ListRow, LoadMore } from './ui/list-row';
+import { DateTile, ListDetails, ListGroupHeader, ListRow, LoadMore } from './ui/list-row';
 
 const PAGE_SIZE = 30;
 
@@ -69,7 +74,25 @@ interface PlanningViewProps {
     changes: Partial<Omit<PlanningEntry, 'id'>>
   ) => Promise<void>;
   onDeletePlanning: (id: number) => Promise<void>;
+  onOpenDay: (date: Date) => void;
+  onOpenImport: () => void;
 }
+
+const UPCOMING_KEY = 'upcoming';
+
+function toInputValue(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function getTomorrow(): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+}
+
+const getDayType = (date: Date) =>
+  date.getDay() === 0 || date.getDay() === 6 ? 'Week-End' : 'Semaine';
 
 interface DurationFieldsProps {
   hours: string;
@@ -140,12 +163,14 @@ export function PlanningView({
   onAddPlanning,
   onUpdatePlanning,
   onDeletePlanning,
+  onOpenDay,
+  onOpenImport,
 }: PlanningViewProps) {
   const [filterType, setFilterType] = useState<'ALL' | 'Semaine' | 'Week-End'>('ALL');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [formOpen, setFormOpen] = useState(false);
-  const [newDate, setNewDate] = useState('');
-  const [newType, setNewType] = useState<'Semaine' | 'Week-End'>('Semaine');
+  const [newDate, setNewDate] = useState(() => toInputValue(getTomorrow()));
+  const [newType, setNewType] = useState<'Semaine' | 'Week-End'>(() => getDayType(getTomorrow()));
   const [newHours, setNewHours] = useState('');
   const [newMinutes, setNewMinutes] = useState('0');
   const [creating, setCreating] = useState(false);
@@ -161,11 +186,7 @@ export function PlanningView({
 
   const dateToInputValue = (date: string) => {
     const parsed = parseFrenchDate(date);
-    if (!parsed) return '';
-    const year = parsed.getFullYear();
-    const month = String(parsed.getMonth() + 1).padStart(2, '0');
-    const day = String(parsed.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return parsed ? toInputValue(parsed) : '';
   };
 
   const inputValueToDate = (value: string) => {
@@ -202,8 +223,14 @@ export function PlanningView({
     return map;
   }, [runs]);
 
-  const filtered = useMemo(() => {
-    return planning
+  const now = new Date();
+  const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+  // What comes next first, soonest on top; then the history, latest on top.
+  const { filtered, upcomingIds } = useMemo(() => {
+    const isUpcoming = (entry: PlanningEntry) =>
+      (parseFrenchDate(entry.Date)?.getTime() ?? 0) >= todayTime && !statsByDate.has(entry.Date);
+    const entries = planning
       .filter((p) => {
         if (filterType === 'ALL') return true;
         return p.TYPE.toLowerCase() === filterType.toLowerCase();
@@ -214,43 +241,101 @@ export function PlanningView({
         const db = parseFrenchDate(b.Date)?.getTime() ?? 0;
         return db - da;
       });
-  }, [planning, filterType]);
+    const upcoming = entries.filter(isUpcoming).reverse();
+    return {
+      filtered: [...upcoming, ...entries.filter((entry) => !isUpcoming(entry))],
+      upcomingIds: new Set(upcoming.map(({ id }) => id)),
+    };
+  }, [planning, filterType, statsByDate, todayTime]);
 
   const totalHours = useMemo(
     () => filtered.reduce((acc, p) => acc + Number(p.Heure ?? 0), 0),
     [filtered]
   );
 
+  const upcomingHours = filtered.reduce(
+    (total, entry) => total + (upcomingIds.has(entry.id) ? Number(entry.Heure ?? 0) : 0),
+    0
+  );
+
   const visible = filtered.slice(0, visibleCount);
-  const monthHours = useMemo(() => {
-    const hours = new Map<string, number>();
+  const rates = useMemo(() => getShiftRates(runs, planning), [runs, planning]);
+  const monthTotals = useMemo(() => {
+    const totals = new Map<string, { hours: number; paidHours: number; pay: number; dates: Set<string> }>();
     for (const entry of filtered) {
       const date = parseFrenchDate(entry.Date);
       if (!date) continue;
-      const key = getMonthKey(date);
-      hours.set(key, (hours.get(key) ?? 0) + Number(entry.Heure ?? 0));
+      const upcoming = upcomingIds.has(entry.id);
+      const key = upcoming ? UPCOMING_KEY : getMonthKey(date);
+      const total = totals.get(key) ?? { hours: 0, paidHours: 0, pay: 0, dates: new Set<string>() };
+      const hours = Number(entry.Heure ?? 0);
+      total.hours += hours;
+      const deliveries = statsByDate.get(entry.Date)?.revenue;
+      if (upcoming) {
+        total.pay += estimateShift(entry, rates);
+      } else if (deliveries !== undefined) {
+        // Like everywhere else, a month only counts the days whose captures were imported.
+        total.paidHours += hours;
+        if (!total.dates.has(entry.Date)) total.pay += deliveries;
+        total.dates.add(entry.Date);
+      }
+      totals.set(key, total);
     }
-    return hours;
-  }, [filtered]);
+    return totals;
+  }, [filtered, upcomingIds, statsByDate, rates]);
+  const getMonthDetail = (key: string) => {
+    const total = monthTotals.get(key);
+    const hours = total?.hours ?? 0;
+    // Rounded as in buildPeriodSummaries, so that both pages show the same cent.
+    const pay = Number(((total?.paidHours ?? 0) * HOURLY_BASE_RATE + (total?.pay ?? 0)).toFixed(2));
+    return (
+      <>
+        {formatDuration(hours)}
+        <span className={cn('ml-3', key !== UPCOMING_KEY && 'font-semibold text-[var(--ink)]')}>
+          {key === UPCOMING_KEY ? formatEstimate(pay) : formatCurrency(pay, hideAmounts)}
+        </span>
+      </>
+    );
+  };
+  const formatEstimate = (pay: number) => (hideAmounts ? '•• €' : `≈ ${formatNumber(pay, 0)} €`);
   const visibleMonths: { key: string; entries: PlanningEntry[] }[] = [];
   for (const entry of visible) {
     const date = parseFrenchDate(entry.Date);
     if (!date) continue;
-    const key = getMonthKey(date);
+    const key = upcomingIds.has(entry.id) ? UPCOMING_KEY : getMonthKey(date);
     const last = visibleMonths[visibleMonths.length - 1];
     if (last?.key === key) last.entries.push(entry);
     else visibleMonths.push({ key, entries: [entry] });
   }
 
-  const now = new Date();
-  const endOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    23,
-    59,
-    59
-  );
+  // The top of the page ignores the filter of the list. The month counts as on the home page.
+  const { coming, month, monthDays } = useMemo(() => {
+    const today = new Date(todayTime);
+    const worked = splitPlanningByDate(planning).realized.filter(({ Date: day }) => statsByDate.has(day));
+    const inMonth = worked.filter(({ Date: day }) => {
+      const date = parseFrenchDate(day);
+      return date !== null && getMonthKey(date) === getMonthKey(today);
+    });
+    return {
+      coming: planning
+        .flatMap((entry) => {
+          const date = parseFrenchDate(entry.Date);
+          return date && date.getTime() >= todayTime && !statsByDate.has(entry.Date)
+            ? [{ ...entry, date, expected: estimateShift(entry, rates) }]
+            : [];
+        })
+        .sort((a, b) => a.date.getTime() - b.date.getTime()),
+      month: buildPeriodSummaries(runs, worked, 'month').find(({ key }) => key === getMonthKey(today)),
+      monthDays: new Set(inMonth.map(({ Date: day }) => day)).size,
+    };
+  }, [planning, runs, rates, statsByDate, todayTime]);
+
+  const getGroupLabel = (key: string) =>
+    key === UPCOMING_KEY ? 'À venir' : formatMonthKeyLabel(key);
+  const getDayLabel = (entry: PlanningEntry) => {
+    const date = parseFrenchDate(entry.Date);
+    return date ? formatDayName(date) : entry.Date;
+  };
 
   const handleAddPlanning = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -271,7 +356,7 @@ export function PlanningView({
           Math.round(Number(entry.Heure) * 60) === duration.minutes
       )
     ) {
-      setCreateError('Ce créneau existe déjà dans le planning.');
+      setCreateError('Ce shift existe déjà dans le planning.');
       return;
     }
 
@@ -283,13 +368,17 @@ export function PlanningView({
         TYPE: newType,
         Heure: duration.decimalHours,
       });
-      setNewDate('');
+      // The next shift is often the day after.
+      const [year, month, day] = newDate.split('-').map(Number);
+      const next = new Date(year, month - 1, day + 1);
+      setNewDate(toInputValue(next));
+      setNewType(getDayType(next));
       setNewHours('');
       setNewMinutes('0');
       setFormOpen(false);
     } catch (error) {
       setCreateError(
-        getErrorMessage(error, 'Impossible d’ajouter ce créneau au planning.')
+        getErrorMessage(error, 'Impossible d’ajouter ce shift au planning.')
       );
     } finally {
       setCreating(false);
@@ -325,7 +414,7 @@ export function PlanningView({
           Math.round(Number(entry.Heure) * 60) === duration.minutes
       )
     ) {
-      setDialogError('Ce créneau existe déjà dans le planning.');
+      setDialogError('Ce shift existe déjà dans le planning.');
       return;
     }
 
@@ -361,10 +450,44 @@ export function PlanningView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="stack">
+      {planning.length > 0 && (
+        <Overview
+          hero={
+            coming.length > 0
+              ? {
+                  label: 'À venir',
+                  value: formatEstimate(coming.reduce((total, { expected }) => total + expected, 0)),
+                  pills: [
+                    'Estimation',
+                    formatDuration(coming.reduce((total, { Heure }) => total + Number(Heure), 0)),
+                    `${coming.length} shift${coming.length > 1 ? 's' : ''}`,
+                  ],
+                }
+              : {
+                  label: 'Ce mois-ci',
+                  value: <Money value={month?.totalPay ?? 0} hide={hideAmounts} />,
+                  pills: [`${month?.ordersCount ?? 0} courses`],
+                }
+          }
+          tiles={[
+            {
+              label: now.toLocaleDateString('fr-FR', { month: 'long' }),
+              value: formatDuration(month?.hoursWorked ?? 0),
+              pill: `${monthDays} jour${monthDays > 1 ? 's' : ''}`,
+            },
+            {
+              label: 'Par jour',
+              value: <Money value={monthDays > 0 ? (month?.totalPay ?? 0) / monthDays : 0} hide={hideAmounts} />,
+              pill: `${hideAmounts ? '••' : formatNumber(month?.hourlyRate ?? 0, 2)} €/h`,
+            },
+          ]}
+          night={getNextShiftAnswer(coming[0], hideAmounts)}
+        />
+      )}
       <Card>
         <CardHeader className="hidden sm:flex">
-          <CardTitle>Ajouter un créneau</CardTitle>
+          <CardTitle>Ajouter un shift</CardTitle>
         </CardHeader>
         <button
           type="button"
@@ -373,7 +496,7 @@ export function PlanningView({
           onClick={() => setFormOpen((open) => !open)}
           className="flex min-h-14 w-full cursor-pointer items-center justify-between px-4 text-sm font-semibold tracking-tight text-[var(--ink)] sm:hidden"
         >
-          Ajouter un créneau
+          Ajouter un shift
           <Plus
             size={18}
             strokeWidth={1.8}
@@ -411,7 +534,7 @@ export function PlanningView({
                 }
               >
                 <SelectTrigger
-                  aria-label="Type du créneau"
+                  aria-label="Type du shift"
                   className="h-11 w-full sm:h-9"
                 >
                   <SelectValue />
@@ -430,7 +553,7 @@ export function PlanningView({
                 if (value === '12') setNewMinutes('0');
               }}
               onMinutesChange={setNewMinutes}
-              label="du créneau"
+              label="du shift"
             />
             <Button
               type="submit"
@@ -453,9 +576,12 @@ export function PlanningView({
         <CardHeader className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div>
-              <CardTitle>Shifts ({filtered.length})</CardTitle>
-              <p className="mt-1 text-xs text-zinc-500 tabular-nums">
-                {formatNumber(totalHours, 2)} h
+              <CardTitle className="tabular-nums">
+                {filtered.length} shift{filtered.length > 1 ? 's' : ''}
+              </CardTitle>
+              <p className="mt-1 text-[13px] tabular-nums text-[var(--muted)]">
+                {formatDuration(totalHours)}
+                {upcomingHours > 0 && `, dont ${formatDuration(upcomingHours)} à venir`}
               </p>
             </div>
           </div>
@@ -480,12 +606,12 @@ export function PlanningView({
             {visibleMonths.map((month) => (
               <section key={month.key}>
                 <ListGroupHeader
-                  label={formatMonthKeyLabel(month.key)}
-                  detail={`${formatNumber(monthHours.get(month.key) ?? 0, 2)} h`}
+                  label={getGroupLabel(month.key)}
+                  detail={getMonthDetail(month.key)}
                 />
                 {month.entries.map((entry) => {
                   const parsed = parseFrenchDate(entry.Date);
-                  const isUpcoming = parsed ? parsed > endOfToday : false;
+                  const isUpcoming = upcomingIds.has(entry.id);
                   const dayStats = statsByDate.get(entry.Date);
                   const courses = dayStats?.revenue ?? 0;
                   const base = Number(entry.Heure ?? 0) * HOURLY_BASE_RATE;
@@ -495,33 +621,45 @@ export function PlanningView({
                   return (
                     <ListRow
                       key={entry.id}
-                      title={
-                        parsed?.toLocaleDateString('fr-FR', {
-                          weekday: 'long',
-                          day: 'numeric',
-                          month: 'long',
-                        }) ?? entry.Date
+                      lead={parsed && <DateTile date={parsed} />}
+                      title={getDayLabel(entry)}
+                      meta={`${formatDuration(entry.Heure)}${dayStats ? ` · ${dayStats.orders} course${dayStats.orders > 1 ? 's' : ''}` : ''}`}
+                      soft={!dayStats}
+                      value={
+                        isUpcoming
+                          ? formatEstimate(estimateShift(entry, rates))
+                          : formatCurrency(total, hideAmounts)
                       }
-                      meta={`${formatNumber(entry.Heure, 2)} h · ${entry.TYPE}`}
-                      value={isUpcoming ? 'À venir' : formatCurrency(total, hideAmounts)}
                       valueMeta={
                         isUpcoming
-                          ? undefined
-                          : hideAmounts
-                            ? '•• €/h'
-                            : `${formatNumber(hourly, 2)} €/h`
+                          ? 'estimé'
+                          : dayStats
+                            ? `${hideAmounts ? '••' : formatNumber(hourly, 2)} €/h`
+                            : 'base seule'
                       }
                     >
                       {!isUpcoming && (
                         <ListDetails
                           items={[
-                            { label: 'Fixe', value: formatCurrency(base, hideAmounts) },
+                            { label: 'Type', value: entry.TYPE },
+                            { label: 'Base horaire', value: formatCurrency(base, hideAmounts) },
                             {
-                              label: `Courses · ${dayStats?.runs ?? 0} trajets`,
+                              label: `Courses, ${dayStats?.runs ?? 0} trajets`,
                               value: formatCurrency(courses, hideAmounts),
                             },
                           ]}
                         />
+                      )}
+                      {!isUpcoming && parsed && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="w-full"
+                          onClick={() => (dayStats ? onOpenDay(parsed) : onOpenImport())}
+                        >
+                          {dayStats ? 'Voir les courses du jour' : 'Importer les captures du jour'}
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
                       )}
                       <div className="flex gap-2">
                         <Button
@@ -558,20 +696,31 @@ export function PlanningView({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-5">Date</TableHead>
-                <TableHead>Créneau</TableHead>
-                <TableHead className="text-right">Heures</TableHead>
-                <TableHead className="text-right">Fixe (7,50€/h)</TableHead>
+                <TableHead className="pl-5">Jour</TableHead>
+                <TableHead className="text-right">Durée</TableHead>
+                <TableHead className="text-right">Base</TableHead>
                 <TableHead className="text-right">Courses</TableHead>
-                <TableHead className="text-right">Total jour</TableHead>
-                <TableHead className="text-right pr-5">Taux horaire</TableHead>
-                <TableHead className="text-right pr-5">Actions</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="pr-5">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((p) => {
+              {visibleMonths.map((month) => (
+                <Fragment key={month.key}>
+                  <tr className="group-band border-y border-[var(--line)]">
+                    <th scope="rowgroup" colSpan={2} className="px-5 py-2.5 text-left text-[13px] font-semibold text-[var(--ink)]">
+                      {getGroupLabel(month.key)}
+                    </th>
+                    <td colSpan={3} className="px-[var(--cell-x)] py-2.5 text-right text-[13px] tabular-nums text-[var(--muted)]">
+                      {getMonthDetail(month.key)}
+                    </td>
+                    <td />
+                  </tr>
+                  {month.entries.map((p) => {
                 const parsed = parseFrenchDate(p.Date);
-                const isUpcoming = parsed ? parsed > endOfToday : false;
+                const isUpcoming = upcomingIds.has(p.id);
                 const dayStats = statsByDate.get(p.Date);
                 const courses = dayStats?.revenue ?? 0;
                 const base = Number(p.Heure ?? 0) * HOURLY_BASE_RATE;
@@ -580,54 +729,60 @@ export function PlanningView({
 
                 return (
                   <TableRow key={p.id}>
-                    <TableCell className="pl-5 font-medium text-zinc-950 tabular-nums">
-                      <div className="flex items-center gap-2">
-                        <span>{p.Date}</span>
-                        {isUpcoming && <Badge variant="outline">À venir</Badge>}
+                    <TableCell className="pl-5">
+                      <div className="flex items-center gap-3">
+                        {parsed && <DateTile date={parsed} />}
+                        <div className="min-w-0">
+                          {dayStats && parsed ? (
+                            <button
+                              type="button"
+                              title="Voir les courses du jour"
+                              onClick={() => onOpenDay(parsed)}
+                              className="row-title text-link"
+                            >
+                              <span>{getDayLabel(p)}</span>
+                            </button>
+                          ) : (
+                            <span className="row-title">{getDayLabel(p)}</span>
+                          )}
+                          <span className="row-meta">{p.TYPE}</span>
+                        </div>
+                        {!isUpcoming && !dayStats && (
+                          <Button type="button" variant="secondary" size="sm" onClick={onOpenImport}>
+                            Importer
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          p.TYPE.toLowerCase().includes('week')
-                            ? 'default'
-                            : 'secondary'
-                        }
-                      >
-                        {p.TYPE}
-                      </Badge>
+                    <TableCell className="whitespace-nowrap text-right text-sm tabular-nums text-[var(--ink)]">
+                      {formatDuration(p.Heure)}
                     </TableCell>
-                    <TableCell className="text-right text-zinc-600 tabular-nums">
-                      <span className="inline-flex items-center gap-1">
-                        <GeometricMark
-                          icon="time"
-                          size="xs"
-                          className="text-[var(--muted)]"
-                        />
-                        {formatNumber(p.Heure, 2)}h
-                      </span>
+                    <TableCell className="text-right text-[13px] tabular-nums text-[var(--muted)]">
+                      {!isUpcoming && formatCurrency(base, hideAmounts)}
                     </TableCell>
-                    <TableCell className="text-right text-zinc-600 tabular-nums">
-                      {isUpcoming ? '—' : formatCurrency(base, hideAmounts)}
-                    </TableCell>
-                    <TableCell className="text-right text-zinc-600 tabular-nums">
-                      {isUpcoming
-                        ? '—'
-                        : `${formatCurrency(courses, hideAmounts)} (${dayStats?.runs ?? 0})`}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold text-zinc-950 tabular-nums">
-                      {isUpcoming ? '—' : formatCurrency(total, hideAmounts)}
-                    </TableCell>
-                    <TableCell className="text-right pr-5 tabular-nums">
-                      {isUpcoming ? (
-                        <span className="text-zinc-400">—</span>
-                      ) : (
-                        <Badge variant="subtle">
-                          {hideAmounts
-                            ? '•• €/h'
-                            : `${formatNumber(hourly, 2)} €/h`}
-                        </Badge>
+                    <TableCell className="text-right text-[13px] tabular-nums text-[var(--muted)]">
+                      {dayStats && (
+                        <>
+                          <span className="block text-[var(--ink-soft)]">{formatCurrency(courses, hideAmounts)}</span>
+                          <span className="row-meta">
+                            {dayStats.orders} course{dayStats.orders > 1 ? 's' : ''}
+                          </span>
+                        </>
                       )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="row-value" data-soft={!dayStats}>
+                        {isUpcoming
+                          ? formatEstimate(estimateShift(p, rates))
+                          : formatCurrency(total, hideAmounts)}
+                      </span>
+                      <span className="row-meta">
+                        {isUpcoming
+                          ? 'estimé'
+                          : dayStats
+                            ? `${hideAmounts ? '••' : formatNumber(hourly, 2)} €/h`
+                            : 'base seule'}
+                      </span>
                     </TableCell>
                     <TableCell className="pr-5 text-right">
                       <div className="flex justify-end gap-1">
@@ -645,7 +800,7 @@ export function PlanningView({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
+                          className="hover:bg-[var(--status-error-bg)] hover:text-[var(--status-error)]"
                           title="Supprimer le shift"
                           aria-label={`Supprimer le shift du ${p.Date}`}
                           onClick={() => openDeleteDialog(p)}
@@ -656,7 +811,9 @@ export function PlanningView({
                     </TableCell>
                   </TableRow>
                 );
-              })}
+                  })}
+                </Fragment>
+              ))}
             </TableBody>
           </Table>
           </div>
@@ -685,7 +842,7 @@ export function PlanningView({
               <div>
                 <DialogTitle>Modifier le shift</DialogTitle>
                 <DialogDescription className="mt-1">
-                  Modifiez la date, le type ou la durée de ce créneau.
+                  Modifiez la date, le type ou la durée de ce shift.
                 </DialogDescription>
               </div>
               <div className="grid grid-cols-2 gap-3">

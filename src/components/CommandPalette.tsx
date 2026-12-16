@@ -65,13 +65,13 @@ interface Option {
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; keywords: string; icon: GeometricMarkIcon }[] = [
-  { id: 'dashboard', label: 'Vue générale', keywords: 'accueil tableau de bord', icon: 'dashboard' },
+  { id: 'dashboard', label: 'Accueil', keywords: 'vue generale tableau de bord semaine', icon: 'dashboard' },
   { id: 'planning', label: 'Planning', keywords: 'shift creneau heures', icon: 'planning' },
   { id: 'courses', label: 'Courses', keywords: 'commandes livraisons historique', icon: 'courses' },
-  { id: 'analytics', label: 'Analytics', keywords: 'stats statistiques analyse records', icon: 'analytics' },
+  { id: 'analytics', label: 'Analyse', keywords: 'analytics stats statistiques records', icon: 'analytics' },
   { id: 'restaurants', label: 'Restaurants', keywords: 'restos', icon: 'restaurants' },
   { id: 'map', label: 'Carte', keywords: 'adresses plan map', icon: 'map' },
-  { id: 'settings', label: 'Paramètres', keywords: 'reglages theme palette couleurs compte deconnexion', icon: 'settings' },
+  { id: 'settings', label: 'Réglages', keywords: 'parametres theme palette couleurs compte deconnexion', icon: 'settings' },
 ];
 
 const SUGGESTIONS = [
@@ -202,7 +202,7 @@ function SearchPanel({
           ).map(({ id, label }) => ({
             id: `section-${id}`,
             title: label,
-            meta: 'Analytics',
+            meta: 'Analyse',
             icon: 'analytics' as const,
             onSelect: () => openSection(id),
           })),

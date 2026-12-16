@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { formatNumber } from '../../lib/analytics';
 import type { Metric } from '../../lib/insights';
 import type { PeriodGranularity } from '../../types/database';
@@ -12,7 +11,7 @@ export function formatMetric(value: number, metric: Metric, hideAmounts: boolean
 export function MetricTabs({ value, onChange }: { value: Metric; onChange: (metric: Metric) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p className="text-xs text-[var(--muted)]">Hors pourboires</p>
+      <p className="text-[13px] text-[var(--muted)]">Hors pourboires</p>
       <Tabs
         value={value}
         onValueChange={(metric) => onChange(metric as Metric)}
@@ -47,26 +46,5 @@ export function GranularityTabs({
         <TabsTrigger value="year">Année</TabsTrigger>
       </TabsList>
     </Tabs>
-  );
-}
-
-export interface Figure {
-  label: string;
-  value: string;
-  detail: ReactNode;
-}
-
-/** Key figures of a section, side by side in one card. */
-export function FigureRow({ figures, className }: { figures: Figure[]; className: string }) {
-  return (
-    <dl className={`grid gap-x-4 gap-y-5 ${className}`}>
-      {figures.map((figure) => (
-        <div key={figure.label} className="min-w-0">
-          <dt className="text-2xs text-[var(--muted)]">{figure.label}</dt>
-          <dd className="stat-number mt-1 text-lg font-semibold text-[var(--ink)]">{figure.value}</dd>
-          <dd className="mt-0.5 text-2xs text-[var(--muted)] tabular-nums">{figure.detail}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

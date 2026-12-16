@@ -2,6 +2,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,14 +31,17 @@ import {
 } from './lib/analytics';
 import { PALETTES, applyAppearance, loadPaletteChoice } from './lib/palette';
 import { lazyView, whenIdle } from './lib/lazyView';
-import type { ViewFocus } from './lib/search';
+import { consumeForwardMove, navigate } from './lib/navigation';
+import { serializePeriod, splitHash } from './lib/route';
+import { dayPeriod, type Period } from './lib/search';
 import { AppHeader } from './components/AppHeader';
 import {
   loadChartPreferences,
   saveChartPreferences,
 } from './lib/chartPreferences';
 import { LoadBoundary } from './components/LoadBoundary';
-import { Sidebar } from './components/Sidebar';
+import { TABS, compareTabs } from './components/navigation';
+import { GroupTabs, MobileDock, Sidebar } from './components/Sidebar';
 import { AuthScreen } from './components/AuthScreen';
 import { Button } from './components/ui/button';
 import { Card, CardContent } from './components/ui/card';
@@ -81,16 +85,6 @@ function usePersistentFlag(key: string) {
   return [value, setValue] as const;
 }
 
-const TAB_TITLES: Record<NavTab, string> = {
-  dashboard: 'Vue générale',
-  analytics: 'Analytics',
-  planning: 'Planning',
-  courses: 'Courses',
-  restaurants: 'Restaurants',
-  map: 'Carte',
-  settings: 'Paramètres',
-};
-
 // Each view is downloaded on its own, so that the first page does not wait for the others.
 const dashboard = lazyView(() => import('./components/DashboardView').then((m) => m.DashboardView));
 const analytics = lazyView(() => import('./components/AnalyticsView').then((m) => m.AnalyticsView));
@@ -115,17 +109,32 @@ const VIEWS: Record<NavTab, { preload: () => void }> = {
 const PRELOADED = [dashboard, palettePanel, analytics, courses, planningView, restaurants, importPanel, settings];
 
 function readTabFromHash(): NavTab {
-  const [tab] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return Object.hasOwn(TAB_TITLES, tab) ? (tab as NavTab) : 'dashboard';
+  const [tab = ''] = splitHash(window.location.hash).path;
+  return Object.hasOwn(TABS, tab) ? (tab as NavTab) : 'dashboard';
 }
 
-type TabFocus = ViewFocus & { tab: NavTab; key: number };
+interface Visit {
+  tab: NavTab;
+  /** Changes with each address: a page opened again starts from its new filters. */
+  key: number;
+  /** Side the page comes from: -1, 0 or 1. */
+  direction: number;
+  scrollTop: number;
+}
+
+// The app puts each page back where it was: the browser would do it before the page is drawn.
+window.history.scrollRestoration = 'manual';
+const scrollPositions = new Map<string, number>();
 
 // The first view arrives while the session and the data are being read.
 VIEWS[readTabFromHash()].preload();
 
 function navigateTo(tab: NavTab) {
-  window.location.hash = `/${tab}`;
+  navigate(tab);
+}
+
+function openFocused(tab: NavTab, query: string, period: Period | null = null) {
+  navigate(tab, { q: query, periode: period && serializePeriod(period) });
 }
 
 function ViewSkeleton() {
@@ -155,11 +164,16 @@ function useOpenedOnce(open: boolean): boolean {
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>(readTabFromHash);
+  const [visit, setVisit] = useState<Visit>(() => ({
+    tab: readTabFromHash(),
+    key: 0,
+    direction: 0,
+    scrollTop: 0,
+  }));
+  const activeTab = visit.tab;
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(SIDEBAR_STORAGE_KEY);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [focus, setFocus] = useState<TabFocus | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const searchOpened = useOpenedOnce(searchOpen);
   const importOpened = useOpenedOnce(importOpen);
@@ -170,10 +184,10 @@ export function App() {
   const [theme, setTheme] = useState<ThemePreference>(() => {
     try {
       const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      return stored === 'dark' || stored === 'light' ? stored : 'system';
+      return stored === 'light' || stored === 'system' ? stored : 'dark';
     } catch (error) {
       console.error('Impossible de lire la préférence de thème.', error);
-      return 'system';
+      return 'dark';
     }
   });
   const systemDark = useSyncExternalStore(subscribeToSystemTheme, isSystemDark);
@@ -205,21 +219,28 @@ export function App() {
   useEffect(() => saveChartPreferences(chartPreferences), [chartPreferences]);
 
   useEffect(() => {
-    const onHashChange = () => setActiveTab(readTabFromHash());
+    const onHashChange = (event: HashChangeEvent) => {
+      const main = mainRef.current;
+      scrollPositions.set(new URL(event.oldURL).hash, Math.max(main?.scrollTop ?? 0, window.scrollY));
+      const forward = consumeForwardMove();
+      const tab = readTabFromHash();
+      setVisit((current) => ({
+        tab,
+        key: current.key + 1,
+        direction: compareTabs(current.tab, tab),
+        scrollTop: forward ? 0 : (scrollPositions.get(window.location.hash) ?? 0),
+      }));
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // The search of a view does not outlive a visit to another one.
-  useEffect(() => {
-    setFocus((current) => (current?.tab === activeTab ? current : null));
-  }, [activeTab]);
-
-  useEffect(() => {
-    document.title = `${TAB_TITLES[activeTab]} — V2Liv`;
-    mainRef.current?.scrollTo({ top: 0, behavior: 'instant' });
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [activeTab]);
+  useLayoutEffect(() => {
+    document.title = `${TABS[visit.tab].label} — V2Liv`;
+    // The page scrolls on a phone, the content elsewhere.
+    mainRef.current?.scrollTo({ top: visit.scrollTop, behavior: 'instant' });
+    window.scrollTo({ top: visit.scrollTop, behavior: 'instant' });
+  }, [visit]);
 
   useEffect(() => {
     if (!notice) return;
@@ -402,11 +423,6 @@ export function App() {
     [livraisons, planning]
   );
 
-  const ordersCount = useMemo(
-    () => runs.reduce((acc, r) => acc + r.orderCount, 0),
-    [runs]
-  );
-
   if (authLoading) {
     return (
       <main className="app-shell relative flex min-h-[100svh] items-center justify-center px-4">
@@ -443,34 +459,33 @@ export function App() {
         collapsed={sidebarCollapsed}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenImport={() => setImportOpen(true)}
-        runsCount={runs.filter((run) => run.orderCount > 0).length}
-        ordersCount={ordersCount}
-        planningCount={planning.length}
+        onRefresh={() => void loadData()}
+        refreshing={loading}
         lastSync={lastSync}
       />
 
       <div className="app-panel flex min-w-0 flex-1 flex-col">
         <AppHeader
-          title={TAB_TITLES[activeTab]}
+          title={TABS[activeTab].label}
           email={session.user.email ?? ''}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
           onOpenSearch={() => setSearchOpen(true)}
-          onOpenImport={() => setImportOpen(true)}
           onOpenSettings={() => navigateTo('settings')}
           hideAmounts={hideAmounts}
           onToggleHide={() => setHideAmounts((h) => !h)}
-          onRefresh={() => void loadData()}
-          onExport={() => exportLivraisonsCSV(livraisons)}
-          refreshing={loading}
-          canExport={livraisons.length > 0}
         />
 
         <main
           ref={mainRef}
           className="app-main min-h-0 flex-1 overflow-x-clip md:overflow-x-hidden md:overflow-y-auto"
         >
-          <div key={activeTab} className="view-enter mx-auto w-full max-w-[1440px] px-3 pt-3 sm:px-5 md:pt-1">
+          <GroupTabs activeTab={activeTab} onSelectTab={navigateTo} />
+          <div
+            key={activeTab}
+            data-direction={visit.direction}
+            className="view-enter mx-auto w-full max-w-[1560px] px-3 pt-3 sm:px-5 md:pt-1"
+          >
           {error ? (
             <Card>
               <CardContent className="p-6 text-sm text-zinc-800">
@@ -498,8 +513,9 @@ export function App() {
                     granularity={granularity}
                     onGranularityChange={setGranularity}
                     hideAmounts={hideAmounts}
-                    onToggleHide={() => setHideAmounts((h) => !h)}
                     onNavigate={navigateTo}
+                    onOpenCourses={(query, period) => openFocused('courses', query, period)}
+                    onOpenImport={() => setImportOpen(true)}
                     chartPreferences={chartPreferences}
                   />
                 )}
@@ -521,34 +537,36 @@ export function App() {
                     onAddPlanning={handleAddPlanning}
                     onUpdatePlanning={handleUpdatePlanning}
                     onDeletePlanning={handleDeletePlanning}
+                    onOpenDay={(date) => openFocused('courses', '', dayPeriod(date))}
+                    onOpenImport={() => setImportOpen(true)}
                   />
                 )}
 
                 {activeTab === 'courses' && (
                   <courses.View
-                    key={focus?.key}
-                    focus={focus}
+                    key={visit.key}
                     livraisons={livraisons}
                     hideAmounts={hideAmounts}
                     onUpdateCourse={handleUpdateCourse}
                     onDeleteCourse={handleDeleteCourse}
+                    onExport={() => exportLivraisonsCSV(livraisons)}
                   />
                 )}
 
                 {activeTab === 'restaurants' && (
                   <restaurants.View
-                    key={focus?.key}
-                    initialQuery={focus?.query ?? ''}
+                    key={visit.key}
                     livraisons={livraisons}
                     hideAmounts={hideAmounts}
+                    onOpenCourses={(query, period) => openFocused('courses', query, period)}
                   />
                 )}
 
                 {activeTab === 'map' && (
                   <map.View
-                    key={focus?.key}
-                    initialQuery={focus?.query ?? ''}
+                    key={visit.key}
                     livraisons={livraisons}
+                    runs={runs}
                     hideAmounts={hideAmounts}
                   />
                 )}
@@ -564,6 +582,11 @@ export function App() {
                     onHideAmountsChange={setHideAmounts}
                     chartPreferences={chartPreferences}
                     onChartPreferencesChange={setChartPreferences}
+                    lastSync={lastSync}
+                    refreshing={loading}
+                    onRefresh={() => void loadData()}
+                    onExport={() => exportLivraisonsCSV(livraisons)}
+                    canExport={livraisons.length > 0}
                     onSignOut={() => void handleSignOut()}
                   />
                 )}
@@ -574,16 +597,19 @@ export function App() {
         </main>
       </div>
 
+      <MobileDock
+        activeTab={activeTab}
+        onSelectTab={navigateTo}
+        onOpenImport={() => setImportOpen(true)}
+      />
+
       {searchOpened && (
         <Suspense fallback={null}>
           <palettePanel.View
             open={searchOpen}
             onClose={() => setSearchOpen(false)}
             onSelectTab={navigateTo}
-            onFocusView={(tab, query, period = null) => {
-              setFocus({ tab, query, period, key: Date.now() });
-              navigateTo(tab);
-            }}
+            onFocusView={openFocused}
             runs={runs}
             planning={planning}
             hideAmounts={hideAmounts}

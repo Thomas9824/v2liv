@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { LoaderCircle, Upload, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ImageUp, LoaderCircle, X } from 'lucide-react';
 import type { Livraison } from '../types/database';
+import { formatNumber, getDayKey, parseFrenchDate } from '../lib/analytics';
+import { navigate } from '../lib/navigation';
+import { cn } from '../lib/utils';
 import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import type { LineKind } from '../lib/cardReader';
 import { codeKey, collectPrefixes } from '../lib/ocrText';
@@ -27,7 +30,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from './ui/select';
-import { GeometricMark } from './ui/geometric-mark';
 
 interface ScreenshotImportDialogProps {
   open: boolean;
@@ -59,6 +61,20 @@ interface CourseReview {
   ambiguous: boolean;
   selected: boolean;
   replaceExisting: boolean;
+}
+
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count > 1 ? many : one}`;
+
+/** Days of the saved orders, as the filter of the Courses page. */
+function getSavedPeriod(dates: string[]): string | null {
+  const keys = dates
+    .flatMap((text) => parseFrenchDate(text) ?? [])
+    .map(getDayKey)
+    .sort();
+  if (keys.length === 0) return null;
+  const last = keys[keys.length - 1];
+  return keys[0] === last ? last : `${keys[0]}..${last}`;
 }
 
 function normalizeCode(code: string | null): string {
@@ -413,6 +429,9 @@ export function ScreenshotImportDialog({
   const [noCards, setNoCards] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [savedPeriod, setSavedPeriod] = useState<string | null>(null);
 
   const duplicateReviewIds = useMemo(
     () => getDuplicateReviewIds(reviews),
@@ -430,6 +449,8 @@ export function ScreenshotImportDialog({
     [duplicateReviewIds, reviews]
   );
 
+  // Stays true once the date is given, so that it can still be corrected.
+  const needsDate = reviews.some(({ extracted }) => !extracted.date);
   const undatedCount = reviews.filter(({ fields }) => !fields.date).length;
 
   const updateReview = (
@@ -458,11 +479,27 @@ export function ScreenshotImportDialog({
     );
   };
 
-  const processImages = async () => {
+  const busy = processing || saving;
+
+  /** Reading starts as soon as the images are chosen: nothing is saved before the review. */
+  const chooseFiles = (list: FileList | null) => {
+    if (busy) return;
+    const images = Array.from(list ?? [])
+      .filter((file) => file.type.startsWith('image/'))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    // The same images can be chosen again after a failure.
+    if (inputRef.current) inputRef.current.value = '';
+    if (images.length === 0) return;
+    setFiles(images);
+    void processImages(images);
+  };
+
+  const processImages = async (images: File[]) => {
     const fallbackDate = formatSelectedDate(selectedDate) ?? '';
-    if (files.length === 0) return;
     setProcessing(true);
-    setProgress('Initialisation de la reconnaissance locale…');
+    setDone(0);
+    setSavedPeriod(null);
+    setProgress('Préparation de la lecture…');
     setReviews([]);
     setIncompleteCodes([]);
     setFoundTimes([]);
@@ -479,7 +516,7 @@ export function ScreenshotImportDialog({
       worker = await createWorker('fra', undefined, {
         logger: (event) => {
           if (event.status === 'loading language traineddata') {
-            setProgress('Chargement du modèle OCR…');
+            setProgress('Premier import : téléchargement du lecteur…');
           }
         },
       });
@@ -500,9 +537,10 @@ export function ScreenshotImportDialog({
       );
 
       const readings: ScreenshotReading[] = [];
-      for (const [fileIndex, file] of files.entries()) {
-        setProgress(`Lecture de l’image ${fileIndex + 1}/${files.length}`);
+      for (const [fileIndex, file] of images.entries()) {
+        setProgress(`Lecture de la capture ${fileIndex + 1} sur ${images.length}`);
         readings.push(await readScreenshot(file, prefixes, recognize));
+        setDone(fileIndex + 1);
       }
       const assembled = assembleScreenshots(readings, '');
 
@@ -549,7 +587,7 @@ export function ScreenshotImportDialog({
       );
       setProgress('');
       if (parsed.length === 0 && times.length === 0) {
-        setMessage('Aucune course lisible.');
+        setError('Aucune course lisible sur ces captures. Choisissez des captures de l’historique de livraisons.');
       }
     } catch (caught) {
       setError(`La lecture des images a échoué : ${errorMessage(caught)}`);
@@ -665,14 +703,20 @@ export function ScreenshotImportDialog({
 
       await onSaved();
       setMessage(
-        `${insertedCount} course(s) ajoutée(s), ${updatedCount} course(s) complétée(s).`
+        [
+          insertedCount > 0 && plural(insertedCount, 'course ajoutée', 'courses ajoutées'),
+          updatedCount > 0 && plural(updatedCount, 'course complétée', 'courses complétées'),
+        ]
+          .filter(Boolean)
+          .join(', ') || 'Tout était déjà à jour.'
       );
+      setSavedPeriod(getSavedPeriod(selected.map(({ fields }) => fields.date)));
       setReviews((current) =>
         current.map((review) => ({ ...review, selected: false }))
       );
     } catch (caught) {
       setError(
-        `Import interrompu après ${insertedCount} ajout(s) et ${updatedCount} mise(s) à jour : ${errorMessage(caught)}. Actualisez les données avant de réessayer.`
+        `Import interrompu après ${plural(insertedCount, 'ajout')} et ${plural(updatedCount, 'mise à jour', 'mises à jour')} : ${errorMessage(caught)}. Actualisez les données avant de réessayer.`
       );
       await onSaved();
     } finally {
@@ -690,9 +734,9 @@ export function ScreenshotImportDialog({
         await updateLivraison(id, { 'Heure livraison': time });
         saved += 1;
       }
-      setMessage(`${saved} heure(s) ajoutée(s).`);
+      setMessage(`${plural(saved, 'heure ajoutée', 'heures ajoutées')}.`);
     } catch (caught) {
-      setError(`Ajout interrompu après ${saved} heure(s) : ${errorMessage(caught)}.`);
+      setError(`Ajout interrompu après ${plural(saved, 'heure')} : ${errorMessage(caught)}.`);
     } finally {
       setFoundTimes((current) => current.slice(saved));
       await onSaved();
@@ -710,6 +754,8 @@ export function ScreenshotImportDialog({
     setProgress('');
     setMessage(null);
     setError(null);
+    setSavedPeriod(null);
+    setDone(0);
     if (inputRef.current) inputRef.current.value = '';
   };
 
@@ -721,15 +767,15 @@ export function ScreenshotImportDialog({
       }}
     >
       <DialogContent className="sm:max-w-5xl">
-        <Card className="min-w-0 rounded-none border-0 shadow-none">
+        <Card className="min-w-0 overflow-visible rounded-none border-0 shadow-none">
           <CardHeader className="relative pr-14">
             <DialogTitle asChild>
-              <CardTitle>Importer des images</CardTitle>
+              <CardTitle className="font-display text-xl">Importer des captures</CardTitle>
             </DialogTitle>
             <DialogDescription asChild>
-              <p className="text-xs leading-relaxed text-zinc-500">
-                Lecture locale : aucune capture n’est envoyée. Vérifiez les champs avant d’enregistrer ;
-                les doublons (même code, même jour) sont regroupés.
+              <p className="max-w-[62ch] text-[13px] leading-relaxed text-[var(--muted)]">
+                Les captures sont lues sur cet appareil et n’en sortent pas. Vous vérifiez avant
+                d’enregistrer.
               </p>
             </DialogDescription>
             <DialogClose asChild>
@@ -744,16 +790,81 @@ export function ScreenshotImportDialog({
             </DialogClose>
           </CardHeader>
           <CardContent className="space-y-4">
-            <label
-              htmlFor="screenshot-batch-date"
-              className="block space-y-1 sm:max-w-xs text-2xs text-zinc-500"
-            >
-              Date (facultatif)
-              <Input
-                id="screenshot-batch-date"
-                type="date"
-                value={selectedDate}
-                disabled={processing || saving}
+            {(reviews.length === 0 || processing) && (
+              <label
+                data-dragging={dragging}
+                className={cn('drop-zone', busy && 'pointer-events-none')}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  chooseFiles(event.dataTransfer.files);
+                }}
+              >
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/heic"
+                  multiple
+                  disabled={busy}
+                  onChange={(event) => chooseFiles(event.target.files)}
+                  className="sr-only"
+                />
+                {processing ? (
+                  <span role="status" className="flex w-full max-w-xs flex-col items-center gap-4">
+                    <span className="text-[15px] font-semibold tabular-nums">{progress}</span>
+                    <span className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
+                      <span
+                        className="block h-full origin-left rounded-full bg-[var(--ink)] transition-transform duration-500"
+                        style={{ transform: `scaleX(${files.length ? Math.max(0.03, done / files.length) : 0})` }}
+                      />
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">
+                      <ImageUp size={22} strokeWidth={1.8} aria-hidden="true" />
+                    </span>
+                    <span className="text-[15px] font-semibold">Choisir les captures</span>
+                    <span className="text-[13px] text-[var(--muted)]">
+                      <span className="hidden sm:inline">ou déposez-les ici. </span>
+                      Plusieurs à la fois, dans n’importe quel ordre.
+                    </span>
+                  </>
+                )}
+              </label>
+            )}
+
+            {!message && !processing && (needsDate || reviews.length === 0) && (
+              <label
+                htmlFor="screenshot-batch-date"
+                className="flex flex-col gap-2 text-[13px] text-[var(--ink)] sm:flex-row sm:items-center sm:justify-between"
+              >
+                <span>
+                  {undatedCount > 0 ? (
+                    <span role="status" className="font-medium text-[var(--status-warning)]">
+                      {plural(undatedCount, 'course')} sans jour visible : indiquez la date
+                    </span>
+                  ) : (
+                    <>
+                      Date des courses{' '}
+                      <span className="text-[var(--muted)]">
+                        {needsDate
+                          ? 'dont le jour n’est pas visible'
+                          : '(seulement si le jour n’apparaît pas sur les captures)'}
+                      </span>
+                    </>
+                  )}
+                </span>
+                <Input
+                  id="screenshot-batch-date"
+                  type="date"
+                  value={selectedDate}
+                  disabled={busy}
                 onChange={(event) => {
                   const date = formatSelectedDate(event.target.value) ?? '';
                   setSelectedDate(event.target.value);
@@ -772,70 +883,37 @@ export function ScreenshotImportDialog({
                     )
                   );
                 }}
-              />
-              <span className="block text-2xs text-zinc-400">
-                Pour les courses dont le jour n’est pas visible.
-              </span>
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                ref={inputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/heic"
-                multiple
-                disabled={processing || saving}
-                onChange={(event) => {
-                  const selected = Array.from(event.target.files ?? [])
-                    .filter((file) => file.type.startsWith('image/'))
-                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-                  setFiles(selected);
-                  setReviews([]);
-                  setIncompleteCodes([]);
-                  setNoCards([]);
-                  setError(null);
-                  setMessage(null);
-                }}
-                className="h-11 min-w-0 max-w-full py-2.5 text-xs file:mr-3 file:font-medium sm:h-10 sm:flex-1 sm:py-2 sm:text-2xs"
-              />
-              <Button
-                onClick={processImages}
-                disabled={
-                  files.length === 0 ||
-                  processing ||
-                  saving
-                }
-                className="w-full shrink-0 sm:h-10 sm:w-auto"
-              >
-                {processing ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                ) : (
-                  <GeometricMark icon="image" className="text-[var(--accent-text)]" />
-                )}
-                Lire {files.length ? `${files.length} image(s)` : 'les images'}
-              </Button>
-            </div>
-
-            {progress && (
-              <div className="flex items-center gap-2 text-xs text-zinc-600">
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                <span>{progress}</span>
-              </div>
+                  className="shrink-0 sm:w-44"
+                />
+              </label>
             )}
 
             {error && (
               <div role="alert" className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-800">
-                <GeometricMark
-                  shape="circle"
-                  size="md"
-                  className="mt-0.5 shrink-0"
-                />
                 <span>{error}</span>
               </div>
             )}
             {message && (
-              <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
-                <GeometricMark shape="pixel" size="md" className="shrink-0" />
-                <span>{message}</span>
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4 text-[13px] font-medium text-emerald-800"
+              >
+                <span className="flex items-center gap-2">
+                  <Check size={17} strokeWidth={2.2} aria-hidden="true" />
+                  {message}
+                </span>
+                {savedPeriod && (
+                  <Button
+                    onClick={() => {
+                      onOpenChange(false);
+                      reset();
+                      navigate('courses', { periode: savedPeriod });
+                    }}
+                  >
+                    Voir ces courses
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
               </div>
             )}
 
@@ -843,7 +921,7 @@ export function ScreenshotImportDialog({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-3 text-xs">
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="font-medium text-[var(--ink)]">
-                    {foundTimes.length} heure(s) retrouvée(s) pour des courses déjà enregistrées
+                    {plural(foundTimes.length, 'heure retrouvée', 'heures retrouvées')} pour des courses déjà enregistrées
                   </p>
                   <p className="mt-0.5 break-words text-2xs text-[var(--muted)]">
                     {foundTimes
@@ -860,10 +938,13 @@ export function ScreenshotImportDialog({
             {reviews.length > 0 && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-y border-zinc-950/[0.06] py-3 text-xs">
-                  <p className="font-medium text-zinc-900">
-                    {reviews.length} course(s) reconnue(s), doublons regroupés par code et jour
+                  <p className="text-[13px] font-medium text-[var(--ink)]">
+                    {plural(reviews.length, 'course reconnue', 'courses reconnues')} sur{' '}
+                    {plural(files.length, 'capture')}
                   </p>
-                  <Badge variant="outline">{readyCount} prête(s) à enregistrer</Badge>
+                  <p className="tabular-nums text-[var(--muted)]">
+                    {plural(readyCount, 'prête à enregistrer', 'prêtes à enregistrer')}
+                  </p>
                 </div>
 
                 <div className="space-y-2 sm:max-h-[48vh] sm:overflow-y-auto sm:pr-1">
@@ -898,10 +979,24 @@ export function ScreenshotImportDialog({
                               }))
                             }
                           />
-                          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-zinc-900">
-                            {review.fields.code || 'Code à vérifier'}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
+                              {review.fields.restaurant || 'Restaurant à vérifier'}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs tabular-nums text-[var(--muted)]">
+                              {[
+                                review.fields.code || 'Code à vérifier',
+                                review.fields.date || 'Sans date',
+                                review.fields.type,
+                              ].join(' · ')}
+                            </span>
                           </span>
-                          <Badge variant={review.ambiguous ? 'default' : review.existing ? 'secondary' : 'outline'}>
+                          <span className="shrink-0 text-right text-[13px] font-semibold tabular-nums text-[var(--ink)]">
+                            {toNumber(review.fields.gain) === null
+                              ? '— €'
+                              : `${formatNumber(toNumber(review.fields.gain) ?? 0, 2)} €`}
+                          </span>
+                          <Badge className="hidden sm:inline-flex" variant={review.ambiguous ? 'default' : review.existing ? 'secondary' : 'outline'}>
                             {hasDuplicateIdentity
                               ? 'Code + jour en double'
                               : review.ambiguous
@@ -916,10 +1011,17 @@ export function ScreenshotImportDialog({
                             <span className="text-2xs text-amber-700">À vérifier</span>
                           )}
                           {!isReady && (
-                            <span className="hidden text-2xs text-amber-700 sm:inline">
-                              Champs requis à vérifier
+                            <span className="text-2xs text-amber-700">
+                              <span className="sm:hidden">À corriger</span>
+                              <span className="hidden sm:inline">Champs requis à vérifier</span>
                             </span>
                           )}
+                          <ChevronDown
+                            size={16}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                            className="menu-accordion-arrow shrink-0 text-[var(--muted)]"
+                          />
                         </summary>
                         <div className="space-y-3 border-t border-zinc-950/[0.06] p-3">
                           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1058,7 +1160,7 @@ export function ScreenshotImportDialog({
                             <p className="self-end text-2xs text-zinc-400">
                               {getPayShares(review).bonus > 0 &&
                                 `Prime ${getPayShares(review).bonus.toFixed(2)} € · `}
-                              {review.sources.length} capture(s) · {review.extracted.completedAt || 'heure non détectée'}
+                              {plural(review.sources.length, 'capture')} · {review.extracted.completedAt || 'heure non détectée'}
                             </p>
                           </div>
                           {getPayWarning(review) && (
@@ -1106,31 +1208,26 @@ export function ScreenshotImportDialog({
                   })}
                 </div>
 
-                {undatedCount > 0 && (
-                  <p role="status" className="text-xs text-[var(--status-warning)]">
-                    {undatedCount} course(s) sans jour visible : indiquez la date ci-dessus.
-                  </p>
-                )}
                 {(incompleteCodes.length > 0 || noCards.length > 0) && (
                   <p className="text-2xs text-amber-700">
                     {incompleteCodes.length > 0 &&
                       `Coupées sur les captures, à reprendre en entier : ${incompleteCodes.join(', ')}. `}
                     {noCards.length > 0 &&
-                      `${noCards.length} image(s) sans carte rouge détectable ignorée(s).`}
+                      `${plural(noCards.length, 'image ignorée', 'images ignorées')} : aucune livraison détectée.`}
                   </p>
                 )}
 
                 <div className="sticky bottom-0 -mx-4 flex flex-col-reverse justify-between gap-2 border-t border-[var(--line)] bg-[var(--surface-raised)] px-4 py-3 sm:-mx-5 sm:flex-row sm:items-center sm:px-5">
                   <Button variant="ghost" onClick={reset} disabled={saving || processing}>
-                    Recommencer
+                    {message ? 'Importer d’autres captures' : 'Recommencer'}
                   </Button>
                   <Button onClick={saveCourses} disabled={readyCount === 0 || saving || processing}>
                     {saving ? (
                       <LoaderCircle className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Upload className="h-4 w-4" />
+                      <Check className="h-4 w-4" />
                     )}
-                    Enregistrer {readyCount} course(s)
+                    Enregistrer {plural(readyCount, 'course')}
                   </Button>
                 </div>
               </>

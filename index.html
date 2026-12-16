@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>V2Liv — Monitoring Revenus & Activité Coursier</title>
-    <meta name="theme-color" content="#f7f7f7" />
+    <title>V2Liv — Revenus et activité de coursier</title>
+    <meta name="theme-color" content="#050402" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -13,20 +13,28 @@
       (function () {
         var root = document.documentElement;
         try {
-          var mode = localStorage.getItem('v2liv-theme');
-          var dark =
-            mode === 'dark' ||
-            (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-          root.dataset.theme = dark ? 'dark' : 'light';
           var palette = JSON.parse(localStorage.getItem('v2liv-palette') || '{}') || {};
-          if (/^[a-z]+$/.test(palette.id)) root.dataset.palette = palette.id;
+          // Ciel, dark, became the base look: everyone starts from it once, then chooses freely.
+          if (!localStorage.getItem('v2liv-base')) {
+            palette.id = 'ciel';
+            localStorage.setItem('v2liv-palette', JSON.stringify(palette));
+            localStorage.setItem('v2liv-theme', 'dark');
+            localStorage.setItem('v2liv-base', 'ciel');
+          }
+          var mode = localStorage.getItem('v2liv-theme');
+          var light =
+            mode === 'light' ||
+            (mode === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
+          root.dataset.theme = light ? 'light' : 'dark';
+          root.dataset.palette = /^[a-z]+$/.test(palette.id) ? palette.id : 'ciel';
           Object.entries(palette.variables || {}).forEach(function (entry) {
             if (/^--custom-[a-z-]+$/.test(entry[0]) && /^#[0-9a-f]{6}$/i.test(entry[1])) {
               root.style.setProperty(entry[0], entry[1]);
             }
           });
         } catch {
-          root.dataset.theme = root.dataset.theme || 'light';
+          root.dataset.theme = root.dataset.theme || 'dark';
+          root.dataset.palette = root.dataset.palette || 'ciel';
         }
       })();
     </script>
@@ -35,7 +43,7 @@
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
     <!-- Loaded aside: the page shows at once with the font of the device. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Google+Sans:wght@400;500;600&family=Geist+Mono:wght@400..600&family=Inter:wght@400;500;600&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"

@@ -1,18 +1,24 @@
 import { useMemo, useState } from 'react';
 import type { DeliveryRun, PeriodGranularity, PeriodSummary } from '../../types/database';
-import { WEEKDAYS_ORDERED, formatCurrency, formatNumber } from '../../lib/analytics';
+import { WEEKDAYS_ORDERED, formatCurrency, formatNumber, getDayKey } from '../../lib/analytics';
 import type { ChartPreferences } from '../../lib/chartPreferences';
 import { PeriodBarChart } from '../PeriodBarChart';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { LinkRow, Rank } from '../ui/list-row';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import type { PeriodPoint } from './periods';
-import { FigureRow, GranularityTabs, type Figure } from './shared';
+import { openPeriod } from './sections';
+import { GranularityTabs } from './shared';
+import { Money } from '../ui/money';
+import { Overview } from '../ui/overview';
 
 const EXTRA_SERIES = [
   { dataKey: 'bonuses', label: 'Primes', color: 'var(--chart-primary)' },
   { dataKey: 'tips', label: 'Pourboires', color: 'var(--chart-secondary)' },
 ];
 const TOP_DAYS = 6;
+/** Days drawn beside the total. */
+const BAR_DAYS = 30;
 /** Below, the average tip of a weekday means nothing. */
 const MIN_WEEKDAY_ORDERS = 20;
 
@@ -37,39 +43,17 @@ export function ExtrasSection({
 }: ExtrasSectionProps) {
   const [ranking, setRanking] = useState('tips');
 
-  const figures = useMemo(() => {
-    const runCount = runs.filter((run) => run.orderCount > 0).length;
+  const { tips, tipped, bonuses, boosted, runCount } = useMemo(() => {
     const tipped = runs.filter((run) => run.tip > 0);
     const boosted = runs.filter((run) => run.bonus > 0);
-    const tips = tipped.reduce((sum, run) => sum + run.tip, 0);
-    const bonuses = boosted.reduce((sum, run) => sum + run.bonus, 0);
-    const result: Figure[] = [
-      {
-        label: 'Pourboires',
-        value: formatCurrency(tips, hideAmounts),
-        detail: `${formatNumber(runCount > 0 ? (tipped.length / runCount) * 100 : 0, 0)}% des trajets`,
-      },
-      {
-        label: 'Pourboire moyen',
-        value: formatCurrency(tipped.length > 0 ? tips / tipped.length : 0, hideAmounts),
-        detail: `${tipped.length} trajets`,
-      },
-    ];
-    if (tipped.length > 0) {
-      const best = tipped.reduce((a, b) => (b.tip > a.tip ? b : a));
-      result.push({
-        label: 'Meilleur pourboire',
-        value: formatCurrency(best.tip, hideAmounts),
-        detail: `${best.restaurants.join(' + ')} · ${best.date}`,
-      });
-    }
-    result.push({
-      label: 'Primes',
-      value: formatCurrency(bonuses, hideAmounts),
-      detail: `${boosted.length} trajets · ${new Set(boosted.map((run) => run.date)).size} jours`,
-    });
-    return result;
-  }, [runs, hideAmounts]);
+    return {
+      tipped,
+      boosted,
+      tips: tipped.reduce((sum, run) => sum + run.tip, 0),
+      bonuses: boosted.reduce((sum, run) => sum + run.bonus, 0),
+      runCount: runs.filter((run) => run.orderCount > 0).length,
+    };
+  }, [runs]);
 
   const rankings = useMemo(() => {
     const top = (key: 'tips' | 'bonuses') =>
@@ -79,8 +63,9 @@ export function ExtrasSection({
         .slice(0, TOP_DAYS)
         .map((day) => ({
           key: day.key,
+          onOpen: () => openPeriod(day.key, key === 'tips' ? 'pourboires' : 'primes'),
           label: day.subLabel,
-          detail: `${day.ordersCount} cmd`,
+          detail: `${day.ordersCount} courses`,
           value: formatCurrency(day[key], hideAmounts),
         }));
     const weekdays = WEEKDAYS_ORDERED.map(({ dayIndex, dayName }) => {
@@ -93,9 +78,10 @@ export function ExtrasSection({
       .sort((a, b) => b.perOrder - a.perOrder)
       .map((day) => ({
         key: day.dayName,
+        onOpen: undefined,
         label: day.dayName,
-        detail: `${day.orders} cmd`,
-        value: `${formatCurrency(day.perOrder, hideAmounts)} / cmd`,
+        detail: `${day.orders} courses`,
+        value: `${formatCurrency(day.perOrder, hideAmounts)} / course`,
       }));
     return [
       { id: 'tips', label: 'Pourboires', rows: top('tips') },
@@ -113,16 +99,54 @@ export function ExtrasSection({
       </Card>
     );
   }
+  const bestTip = tipped.length > 0 ? tipped.reduce((a, b) => (b.tip > a.tip ? b : a)) : undefined;
+  const tipDays = days
+    .filter((day) => day.tips > 0)
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+    .slice(-BAR_DAYS)
+    .map((day) => day.tips);
   const shown = rankings.find(({ id }) => id === ranking) ?? rankings[0];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card>
-        <CardContent className="p-4 sm:p-5">
-          <FigureRow figures={figures} className="grid-cols-2 lg:grid-cols-4" />
-        </CardContent>
-      </Card>
-      <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-12">
+    <div className="stack">
+      <Overview
+        hero={{
+          label: 'Pourboires',
+          value: <Money value={tips} hide={hideAmounts} />,
+          pills: [
+            `${tipped.length} trajets`,
+            `${formatNumber(runCount > 0 ? (tipped.length / runCount) * 100 : 0, 0)} % des trajets`,
+          ],
+          bars: tipDays,
+        }}
+        tiles={[
+          {
+            label: 'Pourboire moyen',
+            value: <Money value={tipped.length > 0 ? tips / tipped.length : 0} hide={hideAmounts} />,
+            note: 'quand il y en a un',
+          },
+          boosted.length > 0
+            ? {
+                label: 'Primes',
+                value: <Money value={bonuses} hide={hideAmounts} />,
+                pill: `${boosted.length} trajet${boosted.length > 1 ? 's' : ''}`,
+              }
+            : {
+                label: 'Par trajet',
+                value: <Money value={runCount > 0 ? tips / runCount : 0} hide={hideAmounts} />,
+                note: 'avec ou sans pourboire',
+              },
+        ]}
+        night={
+          bestTip && {
+            label: 'Meilleur pourboire',
+            value: <Money value={bestTip.tip} hide={hideAmounts} />,
+            pills: [[...new Set(bestTip.restaurants)].join(' + '), bestTip.date],
+            onOpen: () => openPeriod(getDayKey(bestTip.parsedDate), 'pourboires'),
+          }
+        }
+      />
+      <div className="grid grid-cols-1 items-start gap-[var(--bento-gap)] xl:grid-cols-12">
         <Card className="min-w-0 xl:col-span-7">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-4">
             <CardTitle>Pourboires et primes</CardTitle>
@@ -136,7 +160,8 @@ export function ExtrasSection({
               height={260}
               hideAmounts={hideAmounts}
               preferences={chartPreferences}
-              ariaLabel="Pourboires et primes par période"
+              ariaLabel="Pourboires et primes par période. Entrée ouvre les courses de la période."
+              onSelect={(point) => openPeriod(point.id)}
               renderTooltip={(point) => (
                 <div className="space-y-1 tabular-nums">
                   <p className="font-semibold text-[var(--ink)]">{point.subLabel}</p>
@@ -167,12 +192,16 @@ export function ExtrasSection({
             </Tabs>
           </CardHeader>
           <CardContent>
-            <ol className="divide-y divide-[var(--line)] text-xs tabular-nums">
-              {shown.rows.map((row) => (
-                <li key={row.key} className="flex items-baseline gap-3 py-2.5">
-                  <span className="min-w-0 flex-1 text-[var(--ink)]">{row.label}</span>
-                  <span className="text-2xs text-[var(--muted)]">{row.detail}</span>
-                  <span className="font-medium text-[var(--ink)]">{row.value}</span>
+            <ol className="rows-flush divide-y divide-[var(--line)]">
+              {shown.rows.map((row, index) => (
+                <li key={row.key}>
+                  <LinkRow
+                    onClick={row.onOpen}
+                    lead={<Rank value={index + 1} />}
+                    title={row.label}
+                    meta={row.detail}
+                    value={row.value}
+                  />
                 </li>
               ))}
             </ol>

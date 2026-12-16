@@ -1,5 +1,70 @@
 /* Palettes of the settings screen, one block per mode. Contrast is checked in tests/palette.test.mjs. */
 
+/*
+ * Optional colours: a palette that does not set them keeps a quiet look.
+ * `pop` fills the main buttons and marks today; `figure` writes the large amounts;
+ * `rail` is the sidebar and what it holds. The rest is the shape: corners, width of the
+ * display font, font of the small labels. `tint` and `band` colour dates and list headings,
+ * `field` the inputs, `key` the card that holds the main figure in the previews.
+ */
+:root,
+[data-palette] {
+  --pop: var(--ink);
+  --pop-ink: var(--canvas);
+  --figure: var(--ink);
+  --rail: var(--canvas);
+  --rail-ink: var(--ink);
+  --rail-muted: var(--muted);
+  --rail-raised: var(--surface-raised);
+  --rail-accent: var(--accent-text);
+  --rail-mark: var(--accent);
+  --rail-mark-ink: var(--accent-ink);
+  --rail-line: color-mix(in srgb, var(--rail-ink) 16%, transparent);
+  --nav-active: var(--rail-raised);
+  --nav-active-ink: var(--rail-ink);
+  --nav-active-icon: var(--rail-accent);
+
+  --radius-lg: 10px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  --radius-tile: 12px;
+  --radius-pill: 999px;
+  --radius-bar: 8px;
+  --display-stretch: 112%;
+  --figure-stretch: 108%;
+  --figure-weight: 600;
+  --figure-scale: 1;
+  --figure-tracking: -0.03em;
+  --figure-fade: none;
+  --font-body: var(--font-sans);
+  --font-title: var(--font-display);
+  --title-weight: 600;
+  --font-label: var(--font-sans);
+  --label-size: 0.8125rem;
+
+  --number-weight: 600;
+  --number-tracking: -0.03em;
+  --radius-chart: 4px;
+
+  --tint: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  --band: color-mix(in srgb, var(--accent) 9%, var(--surface-raised));
+  --field: var(--surface-raised);
+  --field-line: var(--line);
+  --fill: var(--tint);
+  --part-1: var(--chart-accent);
+  --part-2: var(--chart-base);
+  --part-3: var(--chart-third);
+  --part-4: var(--muted);
+  --panel-line: var(--line);
+  --card-line: var(--line);
+  --key: var(--accent);
+  --key-ink: var(--accent-ink);
+  --card-shadow: none;
+  --track: var(--surface-muted);
+  --thumb: var(--surface-raised);
+  --thumb-ink: var(--ink);
+}
+
 /* La palette de départ de V2Liv. */
 :root,
 [data-palette="origine"] {
@@ -245,6 +310,593 @@
   --chart-base: #ffb200;
   --chart-accent: #2b8bff;
   --chart-third: #edf3fc;
+}
+
+/*
+ * Noir chaud, bleu ciel, rose et turquoise, d'après une maquette de tableau de bord financier.
+ * Teintes et dégradés relevés sur l'image : src/assets/ciel-jour.webp et ciel-nuit.webp.
+ */
+[data-palette="ciel"] {
+  --canvas: #e9eef4;
+  --surface: #e9eef4;
+  --surface-raised: #ffffff;
+  --surface-muted: #edf1f5;
+  --ink: #050402;
+  --ink-soft: #2b2a28;
+  --muted: #5c6066;
+  --line: #dfe4ea;
+  --accent: #a5d4fe;
+  --accent-ink: #050402;
+  --accent-text: #1c5f9e;
+  --chart-base: #b4c0ca;
+  --chart-accent: #84c3ff;
+  --chart-third: #f696f8;
+  --pop: #050402;
+  --pop-ink: #fffeff;
+  --figure: #050402;
+  --rail: #e9eef4;
+  --rail-ink: #050402;
+  --rail-muted: #5c6066;
+  --rail-raised: #ffffff;
+  --rail-accent: #1c5f9e;
+  --rail-mark: #a5d4fe;
+  --rail-mark-ink: #050402;
+  --radius-lg: 12px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-tile: 10px;
+  --radius-bar: 5px;
+  --radius-chart: 5px;
+  --font-body: "Google Sans", var(--font-sans);
+  --font-title: "Google Sans", var(--font-sans);
+  --display-stretch: 100%;
+  --figure-stretch: 100%;
+  --figure-weight: 400;
+  --figure-tracking: -0.02em;
+  --number-weight: 500;
+  --number-tracking: -0.02em;
+  --title-weight: 400;
+  --part-1: #84c3ff;
+  --part-2: #f696f8;
+  --part-3: #36d2ce;
+  --part-4: #050402;
+  --tint: #e6ebf0;
+  --band: #f3f6f9;
+  --fill: #dcecfb;
+  --field: #edf1f5;
+  --field-line: transparent;
+  --panel-line: transparent;
+  --rail-line: transparent;
+  --nav-active: #050402;
+  --nav-active-ink: #fffeff;
+  --nav-active-icon: #bde2ff;
+  --card-line: transparent;
+  --thumb: #050402;
+  --thumb-ink: #fffeff;
+  --logo-from: #84befc;
+  --logo-middle: #e6f7ff;
+  --logo-to: #86c0ff;
+  --key: #a5d4fe;
+  --key-ink: #050402;
+}
+[data-theme="dark"][data-palette="ciel"],
+[data-theme="dark"] [data-palette="ciel"] {
+  --canvas: #050402;
+  --surface: #050402;
+  --surface-raised: #1e1d1b;
+  --surface-muted: #302e2f;
+  --ink: #fffeff;
+  --ink-soft: #dcdbda;
+  --muted: #a3a2a2;
+  --line: #2b2a28;
+  --accent: #bde2ff;
+  --accent-ink: #050402;
+  --accent-text: #bde2ff;
+  --chart-base: #59666f;
+  --chart-accent: #bde2ff;
+  --chart-third: #f696f8;
+  --pop: #fffeff;
+  --pop-ink: #050402;
+  --figure: #fffeff;
+  --rail: #050402;
+  --rail-ink: #fffeff;
+  --rail-muted: #a3a2a2;
+  --rail-raised: #1e1d1b;
+  --rail-accent: #bde2ff;
+  --rail-mark: #bde2ff;
+  --rail-mark-ink: #050402;
+  --part-1: #bde2ff;
+  --part-4: #fffeff;
+  --nav-active: #fffeff;
+  --nav-active-ink: #050402;
+  --nav-active-icon: #050402;
+  --tint: #353432;
+  --band: #262523;
+  --fill: #2e2f33;
+  --field: #2b2b2d;
+  --track: #2b2b2d;
+  --thumb: #fffeff;
+  --thumb-ink: #050402;
+}
+/* The sky: one card per page at most, for its main answer. */
+[data-palette="ciel"] :is(.week-panel, .accent-panel, .key-card) {
+  --surface-raised: #a5d4fe;
+  --surface-muted: #fffeff;
+  --ink: #050402;
+  --ink-soft: #1d2935;
+  --muted: #33475b;
+  --line: rgb(5 4 2 / 14%);
+  --accent: #fffeff;
+  --accent-ink: #050402;
+  --accent-text: #050402;
+  --chart-accent: #050402;
+  --figure: #050402;
+  --pop: #050402;
+  --pop-ink: #fffeff;
+  --week-planned: rgb(5 4 2 / 20%);
+  background: #a5d4fe url("./assets/ciel-jour.webp") center / 100% 100% border-box;
+  color: var(--ink);
+}
+/* The night: the card beside the history. */
+[data-palette="ciel"] .night-card {
+  --surface-muted: rgb(255 255 255 / 13%);
+  --ink: #fffeff;
+  --figure: #fffeff;
+  --muted: #b9bec8;
+  border-color: rgb(255 255 255 / 16%);
+  background: #21212b url("./assets/ciel-nuit.webp") center / 100% 100% border-box;
+}
+[data-palette="ciel"] .key-card:not(.surface-card) {
+  padding: 1.25rem;
+  border-radius: var(--radius-xl);
+}
+
+/*
+ * Noir profond, blanc en fondu et bleu royal, d'après une maquette de paiement mobile.
+ * La semaine se lit sur une carte noire dans les deux modes.
+ */
+[data-palette="royal"] {
+  --canvas: #f4f4f6;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #e9e9eb;
+  --ink: #050505;
+  --ink-soft: #2a2a2a;
+  --muted: #64646b;
+  --line: #dcdce1;
+  --accent: #012fff;
+  --accent-ink: #ffffff;
+  --accent-text: #012fff;
+  --chart-base: #b9b9c2;
+  --chart-accent: #012fff;
+  --chart-third: #050505;
+  --pop: #012fff;
+  --pop-ink: #ffffff;
+  --figure: #050505;
+  --rail: #f4f4f6;
+  --rail-ink: #050505;
+  --rail-muted: #64646b;
+  --rail-raised: #ffffff;
+  --rail-accent: #012fff;
+  --rail-mark: #012fff;
+  --rail-mark-ink: #ffffff;
+  --radius-lg: 14px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+  --radius-tile: 14px;
+  --radius-bar: 10px;
+  --font-title: var(--font-sans);
+  --display-stretch: 100%;
+  --figure-stretch: 100%;
+  --figure-weight: 500;
+  --figure-tracking: -0.055em;
+  --number-weight: 500;
+  --number-tracking: -0.045em;
+  --radius-chart: 6px;
+  --tint: #ececef;
+  --band: #f4f4f6;
+  --field: #f2f2f4;
+  --field-line: transparent;
+  --key: #050505;
+  --key-ink: #fafafa;
+  --card-shadow: 0 1px 2px rgb(5 5 5 / 4%), 0 10px 28px -12px rgb(5 5 5 / 12%);
+}
+[data-theme="dark"][data-palette="royal"],
+[data-theme="dark"] [data-palette="royal"] {
+  --canvas: #000000;
+  --surface: #0c0c0c;
+  --surface-raised: #1b1b1d;
+  --surface-muted: #29282d;
+  --ink: #fafafa;
+  --ink-soft: #d6d6da;
+  --muted: #a3a3ab;
+  --line: #313133;
+  --accent: #264eff;
+  --accent-ink: #ffffff;
+  --accent-text: #7d92ff;
+  --chart-base: #6b6b75;
+  --chart-accent: #264eff;
+  --chart-third: #fafafa;
+  --pop: #fafafa;
+  --pop-ink: #050505;
+  --figure: #fafafa;
+  --rail: #000000;
+  --rail-ink: #fafafa;
+  --rail-muted: #a3a3ab;
+  --rail-raised: #1b1b1d;
+  --rail-accent: #7d92ff;
+  --rail-mark: #264eff;
+  --rail-mark-ink: #ffffff;
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+  --tint: #2e2d33;
+  --band: #222225;
+  --field: #29282d;
+  --track: #111113;
+  --thumb: #39383d;
+}
+/* The black card: one per page at most, for its main answer. */
+[data-palette="royal"] :is(.week-panel, .accent-panel, .key-card) {
+  --surface-raised: #050505;
+  --ink: #fafafa;
+  --ink-soft: #d6d6da;
+  --surface-muted: #29282d;
+  --muted: #a3a3ab;
+  --line: #313133;
+  --pop: #fafafa;
+  --pop-ink: #050505;
+  --accent: #050505;
+  --accent-ink: #fafafa;
+  --accent-text: #fafafa;
+  --chart-accent: #264eff;
+  --figure: #fafafa;
+  --cents-opacity: 1;
+  --figure-fade: linear-gradient(#000 38%, rgb(0 0 0 / 42%) 92%);
+  --week-planned: linear-gradient(rgb(255 255 255 / 34%), rgb(255 255 255 / 9%));
+  border-color: #1e1e1e;
+  background:
+    url("./assets/dust.svg") bottom right / 720px 32px repeat-x,
+    linear-gradient(115deg, #141416, #050505 55%);
+  color: var(--ink);
+}
+/* Keeps the dust under the text: next to a figure it would read as a decimal point. */
+[data-palette="royal"] :is(.week-panel, .accent-panel) {
+  padding-bottom: 2.5rem;
+}
+[data-palette="royal"] .key-card.surface-card {
+  padding-bottom: 1rem;
+}
+[data-palette="royal"] .key-card:not(.surface-card) {
+  padding: 1.25rem 1.25rem 2.5rem;
+  border-radius: var(--radius-xl);
+}
+
+/* Bordeaux et orange, bleu pétrole en contrepoint. D'après monument.tv (Awwwards, site du jour). */
+[data-palette="braise"] {
+  --canvas: #efe8e5;
+  --surface: #f6f1ee;
+  --surface-raised: #fffdfb;
+  --surface-muted: #ece3de;
+  --ink: #2b0505;
+  --ink-soft: #4a1512;
+  --muted: #755149;
+  --line: #e2d5cf;
+  --accent: #f85e34;
+  --accent-ink: #2b0000;
+  --accent-text: #a32a0a;
+  --chart-base: #3b758b;
+  --chart-accent: #f85e34;
+  --chart-third: #760000;
+  --pop: #f85e34;
+  --pop-ink: #2b0000;
+  --figure: #760000;
+  --rail: #760000;
+  --rail-ink: #ffe9e1;
+  --rail-muted: #eaa595;
+  --rail-raised: #5a0000;
+  --rail-accent: #ff8a66;
+  --rail-mark: #f85e34;
+  --rail-mark-ink: #2b0000;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+  --radius-tile: 4px;
+  --radius-pill: 4px;
+  --radius-bar: 2px;
+  --display-stretch: 75%;
+  --figure-stretch: 72%;
+  --figure-weight: 700;
+  --figure-scale: 1.18;
+}
+[data-theme="dark"][data-palette="braise"],
+[data-theme="dark"] [data-palette="braise"] {
+  --canvas: #1f0202;
+  --surface: #2a0404;
+  --surface-raised: #380808;
+  --surface-muted: #4d1010;
+  --ink: #ffe9df;
+  --ink-soft: #f2c9bb;
+  --muted: #d69f90;
+  --line: #571613;
+  --accent: #f85e34;
+  --accent-ink: #2b0000;
+  --accent-text: #ff9674;
+  --chart-base: #5f9fb8;
+  --chart-accent: #f85e34;
+  --chart-third: #eee3d1;
+  --pop: #f85e34;
+  --pop-ink: #2b0000;
+  --figure: #ff7a52;
+  --rail: #760000;
+  --rail-ink: #ffe9e1;
+  --rail-muted: #eaa595;
+  --rail-raised: #5a0000;
+  --rail-accent: #ff8a66;
+  --rail-mark: #f85e34;
+  --rail-mark-ink: #2b0000;
+}
+
+/* Rose pâle, orange et noir : la couleur est dans les chiffres. D'après two26.studio (site du jour). */
+[data-palette="flamant"] {
+  --canvas: #fae3e2;
+  --surface: #fae3e2;
+  --surface-raised: #fff4f1;
+  --surface-muted: #f5d3d0;
+  --ink: #160b08;
+  --ink-soft: #36221d;
+  --muted: #75504a;
+  --line: #f0c6c1;
+  --accent: #ff5400;
+  --accent-ink: #1f0a00;
+  --accent-text: #b03200;
+  --chart-base: #160b08;
+  --chart-accent: #ff5400;
+  --chart-third: #ff9fb0;
+  --pop: #160b08;
+  --pop-ink: #fff4f1;
+  --figure: #e64600;
+  --rail: #fae3e2;
+  --rail-ink: #160b08;
+  --rail-muted: #75504a;
+  --rail-raised: #fff4f1;
+  --rail-accent: #b03200;
+  --rail-mark: #ff5400;
+  --rail-mark-ink: #1f0a00;
+  --radius-lg: 14px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-tile: 16px;
+  --radius-pill: 999px;
+  --radius-bar: 10px;
+  --display-stretch: 90%;
+  --figure-stretch: 84%;
+  --figure-weight: 800;
+  --figure-scale: 1.08;
+}
+[data-theme="dark"][data-palette="flamant"],
+[data-theme="dark"] [data-palette="flamant"] {
+  --canvas: #120806;
+  --surface: #1a0d0a;
+  --surface-raised: #25140f;
+  --surface-muted: #3a211a;
+  --ink: #fae3e2;
+  --ink-soft: #ecc6c2;
+  --muted: #c79b93;
+  --line: #412720;
+  --accent: #ff5400;
+  --accent-ink: #1f0a00;
+  --accent-text: #ff9460;
+  --chart-base: #fae3e2;
+  --chart-accent: #ff5400;
+  --chart-third: #ff9fb0;
+  --pop: #fae3e2;
+  --pop-ink: #1a0d0a;
+  --figure: #ff6a1f;
+  --rail: #120806;
+  --rail-ink: #fae3e2;
+  --rail-muted: #c79b93;
+  --rail-raised: #2c1812;
+  --rail-accent: #ff9460;
+  --rail-mark: #ff5400;
+  --rail-mark-ink: #1f0a00;
+}
+
+/* Bleu-vert presque noir et menthe, libellés en chasse fixe. D'après ethiack.com (site du jour). */
+[data-palette="radar"] {
+  --canvas: #dfe8e5;
+  --surface: #edf3f1;
+  --surface-raised: #f8fbfa;
+  --surface-muted: #dce7e3;
+  --ink: #061217;
+  --ink-soft: #1b3237;
+  --muted: #486064;
+  --line: #cddbd7;
+  --accent: #00b865;
+  --accent-ink: #00170d;
+  --accent-text: #00653a;
+  --chart-base: #112529;
+  --chart-accent: #00b865;
+  --chart-third: #8fc1cf;
+  --pop: #5eff88;
+  --pop-ink: #061217;
+  --figure: #061217;
+  --rail: #112529;
+  --rail-ink: #e3f2ee;
+  --rail-muted: #9ab3b6;
+  --rail-raised: #1d3a40;
+  --rail-accent: #5eff88;
+  --rail-mark: #5eff88;
+  --rail-mark-ink: #061217;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --radius-tile: 4px;
+  --radius-pill: 6px;
+  --radius-bar: 1px;
+  --display-stretch: 100%;
+  --figure-stretch: 100%;
+  --figure-weight: 500;
+  --figure-scale: 1;
+  --font-label: var(--font-mono);
+  --label-size: 0.75rem;
+}
+[data-theme="dark"][data-palette="radar"],
+[data-theme="dark"] [data-palette="radar"] {
+  --canvas: #040c0e;
+  --surface: #061217;
+  --surface-raised: #0b191b;
+  --surface-muted: #17302f;
+  --ink: #e0f0ea;
+  --ink-soft: #b9d0c9;
+  --muted: #8ba5a2;
+  --line: #1d3a3c;
+  --accent: #5eff88;
+  --accent-ink: #061217;
+  --accent-text: #5eff88;
+  --chart-base: #3f7f86;
+  --chart-accent: #5eff88;
+  --chart-third: #d9fff0;
+  --pop: #5eff88;
+  --pop-ink: #061217;
+  --figure: #5eff88;
+  --rail: #040c0e;
+  --rail-ink: #e0f0ea;
+  --rail-muted: #8ba5a2;
+  --rail-raised: #11282b;
+  --rail-accent: #5eff88;
+  --rail-mark: #5eff88;
+  --rail-mark-ink: #061217;
+}
+
+/* Papier quadrillé bleu ; en sombre, un plan d'architecte. D'après brand.dropbox.com (site du mois). */
+[data-palette="trame"] {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #eef4ff;
+  --ink: #1a1918;
+  --ink-soft: #3a3836;
+  --muted: #5b606c;
+  --line: #c9dcff;
+  --accent: #0061fe;
+  --accent-ink: #ffffff;
+  --accent-text: #0057e5;
+  --chart-base: #c8aff0;
+  --chart-accent: #0061fe;
+  --chart-third: #892055;
+  --pop: #0061fe;
+  --pop-ink: #ffffff;
+  --figure: #0061fe;
+  --rail: #ffffff;
+  --rail-ink: #1a1918;
+  --rail-muted: #5b606c;
+  --rail-raised: #eef4ff;
+  --rail-accent: #0057e5;
+  --rail-mark: #0061fe;
+  --rail-mark-ink: #ffffff;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-tile: 0px;
+  --radius-pill: 0px;
+  --radius-bar: 0px;
+  --display-stretch: 125%;
+  --figure-stretch: 118%;
+  --figure-weight: 600;
+  --figure-scale: 0.9;
+}
+[data-theme="dark"][data-palette="trame"],
+[data-theme="dark"] [data-palette="trame"] {
+  --canvas: #001a4d;
+  --surface: #00205c;
+  --surface-raised: #00276e;
+  --surface-muted: #0a3a94;
+  --ink: #ffffff;
+  --ink-soft: #d6e4ff;
+  --muted: #b3cbf9;
+  --line: #1f4fa8;
+  --accent: #fad24b;
+  --accent-ink: #1f1700;
+  --accent-text: #fad24b;
+  --chart-base: #5f8fe6;
+  --chart-accent: #fad24b;
+  --chart-third: #ffffff;
+  --pop: #fad24b;
+  --pop-ink: #1f1700;
+  --figure: #ffffff;
+  --rail: #001a4d;
+  --rail-ink: #ffffff;
+  --rail-muted: #b3cbf9;
+  --rail-raised: #0a3a94;
+  --rail-accent: #fad24b;
+  --rail-mark: #fad24b;
+  --rail-mark-ink: #1f1700;
+}
+
+/* Charbon chaud ; rouge, bleu et jaune en traits fins seulement. D'après animejs.com (site du mois). */
+[data-palette="spectre"] {
+  --canvas: #dad5d0;
+  --surface: #e9e5e1;
+  --surface-raised: #f5f2ef;
+  --surface-muted: #e0dbd6;
+  --ink: #151514;
+  --ink-soft: #33312f;
+  --muted: #5c5752;
+  --line: #d0cac4;
+  --accent: #ff4b4b;
+  --accent-ink: #1f0000;
+  --accent-text: #a80f1e;
+  --chart-base: #2f6bff;
+  --chart-accent: #ff4b4b;
+  --chart-third: #ffb800;
+  --pop: #151514;
+  --pop-ink: #f5f2ef;
+  --figure: #151514;
+  --rail: #dad5d0;
+  --rail-ink: #151514;
+  --rail-muted: #5c5752;
+  --rail-raised: #f5f2ef;
+  --rail-accent: #a80f1e;
+  --rail-mark: #ff4b4b;
+  --rail-mark-ink: #1f0000;
+  --radius-lg: 6px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-tile: 8px;
+  --radius-pill: 8px;
+  --radius-bar: 3px;
+  --display-stretch: 112%;
+  --figure-stretch: 112%;
+  --figure-weight: 500;
+  --figure-scale: 1;
+  --font-label: var(--font-mono);
+  --label-size: 0.75rem;
+}
+[data-theme="dark"][data-palette="spectre"],
+[data-theme="dark"] [data-palette="spectre"] {
+  --canvas: #151514;
+  --surface: #1b1a19;
+  --surface-raised: #232120;
+  --surface-muted: #32302e;
+  --ink: #ebe6e1;
+  --ink-soft: #c9c3bd;
+  --muted: #a8a19a;
+  --line: #393633;
+  --accent: #ff4b4b;
+  --accent-ink: #1f0000;
+  --accent-text: #ff9a92;
+  --chart-base: #4f8cff;
+  --chart-accent: #ff4b4b;
+  --chart-third: #ffc53d;
+  --pop: #ebe6e1;
+  --pop-ink: #151514;
+  --figure: #ebe6e1;
+  --rail: #151514;
+  --rail-ink: #ebe6e1;
+  --rail-muted: #a8a19a;
+  --rail-raised: #2a2826;
+  --rail-accent: #ff9a92;
+  --rail-mark: #ff4b4b;
+  --rail-mark-ink: #1f0000;
 }
 
 /* Colour picked by the user: the variables are set by src/lib/palette.ts. */

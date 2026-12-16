@@ -12,6 +12,7 @@ interface RevenueFlowChartProps {
   onGranularityChange: (g: PeriodGranularity) => void;
   hideAmounts: boolean;
   chartPreferences: ChartPreferences;
+  onSelect: (summary: PeriodSummary) => void;
 }
 
 const SERIES = [
@@ -25,6 +26,7 @@ export function RevenueFlowChart({
   onGranularityChange,
   hideAmounts,
   chartPreferences,
+  onSelect,
 }: RevenueFlowChartProps) {
   const data = useMemo(() => {
     const visible =
@@ -64,7 +66,8 @@ export function RevenueFlowChart({
           height={260}
           hideAmounts={hideAmounts}
           preferences={chartPreferences}
-          ariaLabel="Revenus par période"
+          ariaLabel="Revenus par période. Les flèches choisissent une période, Entrée ouvre son détail."
+          onSelect={onSelect}
           renderTooltip={(row) => (
             <div className="min-w-[180px] space-y-1 tabular-nums">
               <p className="mb-2 font-semibold text-[var(--ink)]">{row.subLabel}</p>

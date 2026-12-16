@@ -1,17 +1,25 @@
 import type { ReactNode } from 'react';
-import type { AnalyticsRecords, PeriodGranularity, WeekdayStat } from '../../types/database';
+import type { AnalyticsRecords, PeriodGranularity, PeriodSummary, WeekdayStat } from '../../types/database';
 import { formatCurrency, formatNumber } from '../../lib/analytics';
 import type { ChartPreferences } from '../../lib/chartPreferences';
 import { PeriodBarChart } from '../PeriodBarChart';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { FigureRow, GranularityTabs, formatMetric, type Figure } from './shared';
+import { formatDuration } from '../../lib/week';
+import { openPeriod } from './sections';
+import { GranularityTabs, formatMetric } from './shared';
+import { Money } from '../ui/money';
+import { Overview, type TileFigure } from '../ui/overview';
 import type { PeriodPoint } from './periods';
 
 const HOURLY_SERIES = [
   { dataKey: 'value', label: 'Taux horaire', color: 'var(--chart-secondary)' },
 ];
 
+/** Days drawn beside the best one. */
+const BAR_DAYS = 30;
+
 interface TrendsSectionProps {
+  days: PeriodSummary[];
   points: PeriodPoint[];
   weekdays: WeekdayStat[];
   records: AnalyticsRecords;
@@ -42,6 +50,7 @@ function HourlyTooltip({
 }
 
 export function TrendsSection({
+  days,
   points,
   weekdays,
   records,
@@ -57,32 +66,48 @@ export function TrendsSection({
     value: day.hourlyRate,
   }));
   const { bestDayByPay, bestDayByHourly, busiestDay } = records;
-  const figures: Figure[] = [];
-  if (bestDayByPay) {
-    figures.push({
-      label: 'Meilleure journée',
-      value: formatCurrency(bestDayByPay.totalPay, hideAmounts),
-      detail: `${bestDayByPay.subLabel} · ${formatNumber(bestDayByPay.hoursWorked, 1)} h · ${bestDayByPay.ordersCount} cmd`,
-    });
-  }
+  const tiles: TileFigure[] = [];
   if (bestDayByHourly) {
-    figures.push({
+    tiles.push({
       label: 'Meilleur taux horaire',
       value: formatMetric(bestDayByHourly.hourlyRate, 'payPerHour', hideAmounts),
-      detail: `${bestDayByHourly.subLabel} · ${formatCurrency(bestDayByHourly.totalPay, hideAmounts)} en ${formatNumber(bestDayByHourly.hoursWorked, 1)} h`,
+      onOpen: () => openPeriod(bestDayByHourly.key),
+      note: `${bestDayByHourly.subLabel}, en ${formatDuration(bestDayByHourly.hoursWorked)}`.replace(/ (?=\d+ h|h|\d+$)/g, '\u00a0'),
     });
   }
   if (busiestDay) {
-    figures.push({
+    tiles.push({
       label: 'Journée la plus chargée',
-      value: `${busiestDay.ordersCount} commandes`,
-      detail: `${busiestDay.subLabel} · ${busiestDay.runsCount} trajets · ${formatNumber(busiestDay.distanceKm, 1)} km`,
+      value: `${busiestDay.ordersCount} courses`,
+      onOpen: () => openPeriod(busiestDay.key),
+      note: `${busiestDay.subLabel}, ${formatNumber(busiestDay.distanceKm, 1)}\u00a0km`,
     });
   }
+  const recentPay = days
+    .slice()
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+    .slice(-BAR_DAYS)
+    .map(({ totalPay }) => totalPay);
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-12">
+    <div className="stack">
+      {bestDayByPay && (
+        <Overview
+          hero={{
+            label: 'Meilleure journée',
+            value: <Money value={bestDayByPay.totalPay} hide={hideAmounts} />,
+            pills: [
+              bestDayByPay.subLabel,
+              formatDuration(bestDayByPay.hoursWorked),
+              `${bestDayByPay.ordersCount} courses`,
+            ],
+            bars: recentPay,
+            onOpen: () => openPeriod(bestDayByPay.key),
+          }}
+          tiles={tiles}
+        />
+      )}
+      <div className="grid grid-cols-1 gap-[var(--bento-gap)] xl:grid-cols-12">
         <Card className="min-w-0 xl:col-span-7">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-4">
             <CardTitle>Taux horaire</CardTitle>
@@ -96,7 +121,8 @@ export function TrendsSection({
               height={260}
               hideAmounts={hideAmounts}
               preferences={chartPreferences}
-              ariaLabel="Taux horaire par période"
+              ariaLabel="Taux horaire par période. Entrée ouvre les courses de la période."
+              onSelect={(point) => openPeriod(point.id)}
               renderTooltip={(point) => (
                 <HourlyTooltip title={point.subLabel} rate={point.value} hideAmounts={hideAmounts}>
                   {formatCurrency(point.totalPay, hideAmounts)} · {formatNumber(point.hours, 1)} h
@@ -129,13 +155,6 @@ export function TrendsSection({
           </CardContent>
         </Card>
       </div>
-      {figures.length > 0 && (
-        <Card>
-          <CardContent className="p-4 sm:p-5">
-            <FigureRow figures={figures} className="grid-cols-1 sm:grid-cols-3" />
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

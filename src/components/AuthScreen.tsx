@@ -1,9 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { Button } from './ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
-import { LogoMark } from './ui/logo';
 
 interface AuthScreenProps {
   initialError?: string | null;
@@ -39,15 +37,16 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
   };
 
   return (
-    <main className="app-shell relative flex min-h-[100svh] items-center justify-center overflow-hidden px-4 py-8">
-      <Card className="relative z-10 w-full max-w-sm">
-        <CardHeader className="items-center pb-5 pt-8 text-center">
-          <LogoMark className="h-12 w-12" />
-          <CardTitle className="pt-2 text-lg">Connexion à V2Liv</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 pb-6">
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <label className="block space-y-1.5 text-xs font-medium text-zinc-700">
+    <main className="auth-screen">
+      <section className="auth-brand accent-panel">
+        <p className="font-display text-lg font-semibold">V2Liv</p>
+        <p className="font-display auth-title">Ce que vos courses rapportent.</p>
+      </section>
+      <section className="auth-form">
+        <div className="w-full max-w-sm">
+          <h1 className="font-display mb-7 text-2xl font-semibold text-[var(--ink)]">Connexion</h1>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--ink)]">
               Adresse e-mail
               <Input
                 type="email"
@@ -55,16 +54,18 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
                 inputMode="email"
                 autoCapitalize="none"
                 required
+                className="sm:h-11 sm:text-sm"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <label className="block space-y-1.5 text-xs font-medium text-zinc-700">
+            <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--ink)]">
               Mot de passe
               <Input
                 type="password"
                 autoComplete="current-password"
                 required
+                className="sm:h-11 sm:text-sm"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -77,16 +78,16 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
             <Button
               type="submit"
               disabled={submitting}
-              className="h-11 w-full sm:h-11"
+              className="h-12 w-full text-sm sm:h-12"
             >
               {submitting ? 'Connexion…' : 'Se connecter'}
             </Button>
           </form>
-          <p className="border-t border-zinc-950/[0.07] pt-3 text-center text-2xs leading-relaxed text-zinc-500">
-            Comptes créés par l’administrateur.
+          <p className="mt-6 text-xs text-[var(--muted)]">
+            Les comptes sont créés par l’administrateur.
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </main>
   );
 }

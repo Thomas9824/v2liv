@@ -16,8 +16,8 @@ export function PayExtras({ tip, bonus, hideAmounts, className }: PayExtrasProps
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return (
-    <p className={cn('text-2xs font-normal tabular-nums text-[var(--muted)]', className)}>
+    <span className={cn('block text-2xs font-normal tabular-nums text-[var(--muted)]', className)}>
       {parts.join(' · ')}
-    </p>
+    </span>
   );
 }

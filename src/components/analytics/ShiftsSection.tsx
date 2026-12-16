@@ -18,6 +18,7 @@ import {
 } from '../../lib/insights';
 import { DAY_GROUPS, SERVICE_LABELS, SHIFT_TEMPLATES, type DayGroup } from '../../lib/shifts';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { FigureTiles, HeroCard } from '../ui/overview';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import { MetricTabs, formatMetric } from './shared';
 
@@ -55,11 +56,11 @@ export function ShiftsSection({
   }
   const uncertain = worked.filter((day) => !day.certain).length;
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="stack">
       <MetricTabs value={metric} onChange={onMetricChange} />
-      <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-[var(--bento-gap)] xl:grid-cols-2">
         <ShiftRanking days={worked} metric={metric} hideAmounts={hideAmounts} />
-        <div className="min-w-0 space-y-3 sm:space-y-4">
+        <div className="stack min-w-0">
           <TypicalWeek days={worked} cells={cells} metric={metric} hideAmounts={hideAmounts} />
           <Comparisons shifts={shifts} days={days} worked={worked} metric={metric} hideAmounts={hideAmounts} />
         </div>
@@ -106,35 +107,23 @@ function Comparisons({
   }, [shifts, days, worked]);
 
   return (
-    <Card>
-      <CardHeader className="pb-1">
-        <CardTitle>Comparer</CardTitle>
-      </CardHeader>
-      <CardContent className="divide-y divide-[var(--line)]">
-        {groups.map((group) => {
-          const max = Math.max(...group.map((moment) => moment[metric]));
-          return (
-            <dl key={group[0].key} className="grid grid-cols-3 gap-3 py-3">
-              {group.map((moment) => (
-                <div key={moment.key} className="min-w-0">
-                  <dt className="text-2xs text-[var(--muted)]">{moment.label}</dt>
-                  <dd
-                    className={`stat-number mt-0.5 text-sm ${
-                      moment[metric] === max
-                        ? 'font-semibold text-[var(--accent-text)]'
-                        : 'font-medium text-[var(--ink)]'
-                    }`}
-                  >
-                    {formatMetric(moment[metric], metric, hideAmounts)}
-                  </dd>
-                  <dd className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">{moment.detail}</dd>
-                </div>
-              ))}
-            </dl>
-          );
-        })}
-      </CardContent>
-    </Card>
+    <>
+      {groups.map((group) => {
+        const max = Math.max(...group.map((moment) => moment[metric]));
+        return (
+          <FigureTiles
+            key={group[0].key}
+            className="grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]"
+            figures={group.map((moment) => ({
+              label: moment.label,
+              value: formatMetric(moment[metric], metric, hideAmounts),
+              note: moment.detail,
+              fill: moment[metric] / max,
+            }))}
+          />
+        );
+      })}
+    </>
   );
 }
 
@@ -166,7 +155,16 @@ function ShiftRanking({
   const hidden = Math.max(0, ranked.length - VISIBLE_SHIFTS) + rare.length;
   const visible = expanded ? ranked : ranked.slice(0, VISIBLE_SHIFTS);
 
+  const best = ranked[0];
   return (
+    <div className="stack min-w-0">
+    {best && (
+      <HeroCard
+        label={`Meilleur créneau, ${DAY_GROUPS.find(({ id }) => id === group)?.label.toLowerCase()}`}
+        value={best.label}
+        pills={[formatMetric(best[metric], metric, hideAmounts), `${best.services} services`]}
+      />
+    )}
     <Card className="min-w-0">
       <CardHeader className="pb-2">
         <CardTitle>Créneaux</CardTitle>
@@ -233,6 +231,7 @@ function ShiftRanking({
         )}
       </CardContent>
     </Card>
+    </div>
   );
 }
 
@@ -267,10 +266,10 @@ function ShiftRow({
       <details className="group">
         <summary className="cursor-pointer list-none rounded-lg py-3 [&::-webkit-details-marker]:hidden">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm font-medium text-[var(--ink)] tabular-nums">{shift.label}</span>
+            <span className="text-[15px] font-semibold text-[var(--ink)] tabular-nums">{shift.label}</span>
             <span className="flex items-center gap-1.5">
               <span
-                className={`stat-number text-sm font-semibold ${isBest ? 'text-[var(--accent-text)]' : 'text-[var(--ink)]'}`}
+                className={`stat-number text-[15px] font-semibold ${isBest ? 'text-[var(--accent-text)]' : 'text-[var(--ink)]'}`}
               >
                 {formatMetric(shift[metric], metric, hideAmounts)}
               </span>
@@ -289,7 +288,7 @@ function ShiftRow({
               }}
             />
           </div>
-          <p className="mt-1.5 text-2xs text-[var(--muted)] tabular-nums">
+          <p className="mt-1.5 text-[13px] text-[var(--muted)] tabular-nums">
             {SERVICE_LABELS[shift.kind]} · {shift.detail}
           </p>
         </summary>

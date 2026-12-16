@@ -16,14 +16,16 @@ import {
   getSmoothPath,
 } from '../lib/chartStats';
 import { formatNumber } from '../lib/analytics';
+import { cn } from '../lib/utils';
 
 const PLOT_TOP = 8;
 const X_AXIS_HEIGHT = 28;
 const MIN_POINT_WIDTH = 44;
 const TOOLTIP_WIDTH = 216;
 const TOOLTIP_GAP = 14;
-const MAX_BAR_WIDTH = 20;
-const BAR_RADIUS = 4;
+const MAX_BAR_WIDTH = 52;
+/** Daylight between the parts of a bar. */
+const SEGMENT_GAP = 2;
 const LABEL_CHARACTER_WIDTH = 7;
 const LABEL_GAP = 8;
 const LABEL_OFFSET = 16;
@@ -53,11 +55,8 @@ interface PeriodBarChartProps<T extends ChartPoint> {
   preferences: ChartPreferences;
   ariaLabel: string;
   renderTooltip: (point: T) => ReactNode;
-}
-
-function getBarPath(x: number, top: number, width: number, height: number, rounded: boolean) {
-  const radius = rounded ? Math.min(BAR_RADIUS, height, width / 2) : 0;
-  return `M${x},${top + height}v${radius - height}q0,${-radius} ${radius},${-radius}h${width - 2 * radius}q${radius},0 ${radius},${radius}v${height - radius}z`;
+  /** Opens the detail of a period, by click or with Enter. */
+  onSelect?: (point: T) => void;
 }
 
 function LineKey({ dash, color }: { dash?: string; color: string }) {
@@ -77,6 +76,7 @@ export function PeriodBarChart<T extends ChartPoint>({
   preferences,
   ariaLabel,
   renderTooltip,
+  onSelect,
 }: PeriodBarChartProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(0);
@@ -137,17 +137,27 @@ export function PeriodBarChart<T extends ChartPoint>({
     setActiveIndex(next);
   };
 
-  const activateAt = (clientX: number) => {
+  const findIndex = (clientX: number) => {
     const element = scrollRef.current;
-    if (!element || band === 0) return;
+    if (!element || band === 0) return null;
     const x = clientX - element.getBoundingClientRect().left + element.scrollLeft;
-    activate(Math.floor(x / band));
+    return Math.floor(x / band);
+  };
+
+  const activateAt = (clientX: number) => {
+    const index = findIndex(clientX);
+    if (index !== null) activate(index);
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && activeIndex !== null) {
       event.stopPropagation();
       setActiveIndex(null);
+      return;
+    }
+    if (event.key === 'Enter' && onSelect && activePoint) {
+      event.preventDefault();
+      onSelect(activePoint);
       return;
     }
     const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
@@ -211,19 +221,22 @@ export function PeriodBarChart<T extends ChartPoint>({
           const values = series.map(({ dataKey }) =>
             Math.max(0, Number((point as unknown as Record<string, unknown>)[dataKey]) || 0)
           );
-          const last = values.reduce((found, value, position) => (value > 0 ? position : found), -1);
           let total = 0;
           return (
             <g key={point.id}>
               {values.map((value, position) => {
                 if (value === 0) return null;
-                const bottom = toY(total);
+                const bottom = toY(total) - (total > 0 ? SEGMENT_GAP : 0);
                 total += value;
                 const top = toY(total);
                 return (
-                  <path
+                  <rect
                     key={series[position].dataKey}
-                    d={getBarPath(x, top, barWidth, bottom - top, position === last)}
+                    x={x}
+                    y={top}
+                    width={barWidth}
+                    height={Math.max(0, bottom - top)}
+                    className="chart-bar"
                     fill={series[position].color}
                   />
                 );
@@ -264,7 +277,7 @@ export function PeriodBarChart<T extends ChartPoint>({
             series.map((item) => (
               <li key={item.dataKey} className="flex items-center gap-1.5">
                 <span
-                  className="h-2 w-2 rounded-[2px]"
+                  className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: item.color }}
                 />
                 {item.label}
@@ -314,7 +327,11 @@ export function PeriodBarChart<T extends ChartPoint>({
             role="region"
             aria-label={ariaLabel}
             tabIndex={0}
-            className="chart-scroll"
+            className={cn('chart-scroll', onSelect && 'cursor-pointer')}
+            onClick={(event) => {
+              const point = data[findIndex(event.clientX) ?? -1];
+              if (point) onSelect?.(point);
+            }}
             onMouseMove={(event) => activateAt(event.clientX)}
             onMouseLeave={() => setActiveIndex(null)}
             onTouchMove={(event) => activateAt(event.touches[0].clientX)}
@@ -327,13 +344,13 @@ export function PeriodBarChart<T extends ChartPoint>({
               {viewport > 0 && (
                 <svg width={width} height={height} className="block" aria-hidden="true">
                   {activeIndex !== null && (
-                    <line
-                      x1={(activeIndex + 0.5) * band}
-                      x2={(activeIndex + 0.5) * band}
-                      y1={PLOT_TOP}
-                      y2={plotBottom}
-                      stroke="var(--muted)"
-                      strokeOpacity={0.35}
+                    <rect
+                      x={activeIndex * band}
+                      y={PLOT_TOP}
+                      width={band}
+                      height={plotHeight}
+                      rx={8}
+                      fill="var(--surface-muted)"
                     />
                   )}
                   {plot}

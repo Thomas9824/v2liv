@@ -1,3 +1,15 @@
+import {
+  Bike,
+  CalendarDays,
+  ChartColumn,
+  Clock,
+  House,
+  ImageUp,
+  MapPin,
+  Settings,
+  Store,
+  type LucideIcon,
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export type GeometricMarkShape = 'square' | 'circle' | 'pixel';
@@ -14,21 +26,25 @@ export type GeometricMarkIcon =
   | 'run-triple'
   | 'time'
   | 'image';
-export type GeometricMarkSize = 'xs' | 'sm' | 'md';
+export type GeometricMarkSize = 'xs' | 'sm' | 'md' | 'lg';
 
-const ICON_PATTERNS: Record<GeometricMarkIcon, readonly string[]> = {
-  dashboard: ['11011', '11011', '00000', '11011', '11011'],
-  analytics: ['00001', '00001', '00101', '00101', '10101'],
-  planning: ['01010', '11111', '10101', '10101', '11111'],
-  courses: ['00100', '01110', '11111', '00100', '00100'],
-  restaurants: ['01110', '10001', '10101', '10001', '01110'],
-  map: ['01110', '10001', '10101', '01110', '00100'],
-  settings: ['00100', '10101', '01110', '10101', '00100'],
+const ICONS: Partial<Record<GeometricMarkIcon, LucideIcon>> = {
+  dashboard: House,
+  analytics: ChartColumn,
+  planning: CalendarDays,
+  courses: Bike,
+  restaurants: Store,
+  map: MapPin,
+  settings: Settings,
+  time: Clock,
+  image: ImageUp,
+};
+
+/** One square per order of the run. */
+const RUN_PATTERNS: Partial<Record<GeometricMarkIcon, readonly string[]>> = {
   'run-simple': ['00000', '00000', '00110', '00110', '00000'],
   'run-double': ['00000', '11011', '11011', '00000', '00000'],
   'run-triple': ['00000', '00000', '10101', '10101', '00000'],
-  time: ['01110', '10001', '10101', '10011', '01110'],
-  image: ['11111', '10001', '10101', '10011', '11111'],
 };
 
 interface GeometricMarkProps {
@@ -44,6 +60,8 @@ export function GeometricMark({
   size = 'sm',
   className,
 }: GeometricMarkProps) {
+  const Icon = icon && ICONS[icon];
+  const pattern = icon && RUN_PATTERNS[icon];
   return (
     <span
       aria-hidden="true"
@@ -55,9 +73,10 @@ export function GeometricMark({
         className
       )}
     >
-      {icon && (
+      {Icon && <Icon className="geometric-mark__icon" strokeWidth={1.8} />}
+      {pattern && (
         <svg className="geometric-mark__icon" viewBox="0 0 16 16" focusable="false">
-          {ICON_PATTERNS[icon].map((row, rowIndex) =>
+          {pattern.map((row, rowIndex) =>
             row.split('').map(
               (pixel, columnIndex) =>
                 pixel === '1' && (

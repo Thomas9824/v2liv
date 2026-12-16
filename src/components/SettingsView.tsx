@@ -9,6 +9,7 @@ import { MOVING_AVERAGE_WINDOW } from '../lib/chartStats';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Switch } from './ui/switch';
+import { Pill } from './ui/tile';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 
 interface SettingsViewProps {
@@ -21,6 +22,11 @@ interface SettingsViewProps {
   onHideAmountsChange: (hide: boolean) => void;
   chartPreferences: ChartPreferences;
   onChartPreferencesChange: (preferences: ChartPreferences) => void;
+  lastSync: Date | null;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onExport: () => void;
+  canExport: boolean;
   onSignOut: () => void;
 }
 
@@ -55,6 +61,17 @@ function Row({
   );
 }
 
+const PALETTE_GROUPS = [
+  { label: 'De caractère', palettes: PALETTES.filter(({ group }) => group === 'De caractère') },
+  {
+    label: 'Sobres',
+    palettes: [
+      ...PALETTES.filter(({ group }) => group === 'Sobres'),
+      { id: CUSTOM_PALETTE_ID, label: 'Sur mesure' } as const,
+    ],
+  },
+];
+
 /** A miniature of the app, drawn with the palette's own variables. */
 function PalettePreview({ id, label, checked }: { id: string; label: string; checked: boolean }) {
   return (
@@ -63,14 +80,14 @@ function PalettePreview({ id, label, checked }: { id: string; label: string; che
         data-palette={id}
         aria-hidden="true"
         className={cn(
-          'flex h-[72px] w-full gap-1.5 rounded-xl bg-[var(--canvas)] p-1.5 ring-offset-2 ring-offset-[var(--surface-raised)] peer-focus-visible:ring-4',
+          'flex h-[72px] w-full gap-1.5 rounded-xl bg-[var(--rail)] p-1.5 ring-offset-2 ring-offset-[var(--surface-raised)] peer-focus-visible:ring-4',
           checked && 'ring-2'
         )}
       >
-        <span className="flex flex-1 flex-col justify-between rounded-lg bg-[var(--accent)] p-1.5">
-          <span className="h-1 w-4 rounded-full bg-[var(--accent-ink)] opacity-60" />
-          <span className="text-sm font-semibold leading-none tracking-tight text-[var(--accent-ink)]">
-            €
+        <span className="flex flex-1 flex-col justify-between rounded-lg bg-[var(--key)] p-1.5">
+          <span className="h-1 w-4 rounded-full bg-[var(--key-ink)] opacity-60" />
+          <span className="font-display text-lg leading-none text-[var(--key-ink)] [font-stretch:var(--figure-stretch)] [font-weight:var(--figure-weight)]">
+            24€
           </span>
         </span>
         <span className="flex flex-1 items-end justify-center gap-1 rounded-lg bg-[var(--surface-raised)] p-1.5">
@@ -109,31 +126,36 @@ function PalettePicker({
   const custom = value.id === CUSTOM_PALETTE_ID;
   return (
     <fieldset className="py-4">
-      <legend className="float-left mb-3 w-full text-[13px] font-medium text-[var(--ink)]">
+      <legend className="float-left w-full text-[13px] font-medium text-[var(--ink)]">
         Palette
       </legend>
-      <div className="clear-both grid grid-cols-2 gap-x-3 gap-y-4 min-[400px]:grid-cols-3 sm:grid-cols-4">
-        {[...PALETTES, { id: CUSTOM_PALETTE_ID, label: 'Sur mesure' } as const].map((palette) => (
-          <label
-            key={palette.id}
-            className="relative flex cursor-pointer flex-col items-center gap-2"
-          >
-            <input
-              type="radio"
-              name="palette"
-              value={palette.id}
-              checked={value.id === palette.id}
-              onChange={() => onChange({ ...value, id: palette.id })}
-              className="peer sr-only"
-            />
-            <PalettePreview
-              id={palette.id}
-              label={palette.label}
-              checked={value.id === palette.id}
-            />
-          </label>
-        ))}
-      </div>
+      {PALETTE_GROUPS.map(({ label: group, palettes }) => (
+        <div key={group} className="clear-both pt-3">
+          <p className="mb-2.5 text-[13px] text-[var(--muted)]">{group}</p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-x-3 gap-y-4">
+            {palettes.map((palette) => (
+              <label
+                key={palette.id}
+                className="relative flex cursor-pointer flex-col items-center gap-2"
+              >
+                <input
+                  type="radio"
+                  name="palette"
+                  value={palette.id}
+                  checked={value.id === palette.id}
+                  onChange={() => onChange({ ...value, id: palette.id })}
+                  className="peer sr-only"
+                />
+                <PalettePreview
+                  id={palette.id}
+                  label={palette.label}
+                  checked={value.id === palette.id}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
       {custom && (
         <label className="mt-4 flex min-h-11 cursor-pointer items-center justify-between gap-3 text-[13px] font-medium text-[var(--ink)]">
           Couleur d’accent
@@ -159,10 +181,15 @@ export function SettingsView({
   onHideAmountsChange,
   chartPreferences,
   onChartPreferencesChange,
+  lastSync,
+  refreshing,
+  onRefresh,
+  onExport,
+  canExport,
   onSignOut,
 }: SettingsViewProps) {
   return (
-    <div className="grid max-w-5xl items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-[var(--bento-gap)] lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Affichage</CardTitle>
@@ -189,6 +216,27 @@ export function SettingsView({
         </CardContent>
       </Card>
 
+      <div className="grid gap-[var(--bento-gap)] max-lg:contents">
+      <section className="key-card surface-card hero-card max-lg:order-first" aria-label="Compte">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="card-title">Compte</h2>
+          <button type="button" onClick={onSignOut} className="week-button px-3.5 text-[13px] font-medium">
+            Se déconnecter
+          </button>
+        </div>
+        <div className="min-w-0">
+          <p className="answer-value answer-value--small">{email}</p>
+          <p className="week-pills">
+            <Pill>{formatNumber(HOURLY_BASE_RATE, 2)} €/h de base</Pill>
+            {lastSync && (
+              <Pill>
+                À jour à {lastSync.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+              </Pill>
+            )}
+          </p>
+        </div>
+      </section>
+
       <Card>
         <CardHeader>
           <CardTitle>Graphiques</CardTitle>
@@ -210,19 +258,24 @@ export function SettingsView({
 
       <Card>
         <CardHeader>
-          <CardTitle>Compte</CardTitle>
+          <CardTitle>Données</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-[var(--line)] pb-2">
-          <Row label="Taux horaire de base">
-            <span className="tabular-nums">{formatNumber(HOURLY_BASE_RATE, 2)} €/h</span>
+          <Row
+            label="Synchronisation"
+          >
+            <Button variant="outline" onClick={onRefresh} disabled={refreshing}>
+              {refreshing ? 'Actualisation…' : 'Actualiser'}
+            </Button>
           </Row>
-          <Row label={email}>
-            <Button variant="outline" onClick={onSignOut}>
-              Se déconnecter
+          <Row label="Toutes les courses">
+            <Button variant="outline" onClick={onExport} disabled={!canExport}>
+              Exporter en CSV
             </Button>
           </Row>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryRun, PeriodGranularity, PlanningEntry } from '../types/database';
 import {
   buildPeriodSummaries,
@@ -33,15 +33,11 @@ export function AnalyticsView({ runs, planning, hideAmounts, chartPreferences }:
   const [section, setSection] = useState(() => readSection(window.location.hash));
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
   const [metric, setMetric] = useState<Metric>('payPerHour');
-  const topRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onHashChange = () => {
       if (!window.location.hash.startsWith('#/analytics')) return;
       setSection(readSection(window.location.hash));
-      // The page scrolls on a phone, the content elsewhere.
-      topRef.current?.closest('main')?.scrollTo({ top: 0 });
-      window.scrollTo({ top: 0 });
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -76,16 +72,15 @@ export function AnalyticsView({ runs, planning, hideAmounts, chartPreferences }:
   const content = {
     resume: <SummarySection runs={runs} shifts={shifts} {...comparison} />,
     creneaux: <ShiftsSection shifts={shifts} {...comparison} />,
-    evolution: <TrendsSection weekdays={weekdays} records={records} {...charts} />,
+    evolution: <TrendsSection days={days} weekdays={weekdays} records={records} {...charts} />,
     pourboires: <ExtrasSection runs={runs} days={days} {...charts} />,
-    trajets: <RunsSection runs={runs} records={records} hideAmounts={hideAmounts} />,
+    trajets: <RunsSection runs={runs} days={days} records={records} hideAmounts={hideAmounts} />,
   };
 
   return (
     <Tabs value={section} onValueChange={(value) => openSection(value as AnalyticsSection)}>
-      <div ref={topRef} />
       <div className="analytics-nav sticky z-10 -mx-3 px-3 pb-2 pt-1 sm:-mx-5 sm:px-5">
-        <TabsList aria-label="Sections d’Analytics" className="sm:h-10">
+        <TabsList aria-label="Sections de l’analyse" className="sm:h-10">
           {ANALYTICS_SECTIONS.map(({ id, label }) => (
             <TabsTrigger key={id} value={id} className="px-1 max-[374px]:px-0 max-[374px]:text-2xs sm:px-4">
               {label}
@@ -94,7 +89,7 @@ export function AnalyticsView({ runs, planning, hideAmounts, chartPreferences }:
         </TabsList>
       </div>
       {/* Only the open section is mounted. */}
-      <TabsContent value={section} className="mt-1 pb-2">
+      <TabsContent key={section} value={section} className="section-enter mt-1 pb-2">
         {content[section]}
       </TabsContent>
     </Tabs>

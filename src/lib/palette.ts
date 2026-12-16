@@ -1,12 +1,19 @@
 /** The colours themselves live in src/palettes.css. */
 export const PALETTES = [
-  { id: 'origine', label: 'Origine' },
-  { id: 'volt', label: 'Volt' },
-  { id: 'titane', label: 'Titane' },
-  { id: 'ambre', label: 'Ambre' },
-  { id: 'billet', label: 'Billet' },
-  { id: 'signal', label: 'Signal' },
-  { id: 'cobalt', label: 'Cobalt' },
+  { id: 'ciel', label: 'Ciel', group: 'De caractère' },
+  { id: 'royal', label: 'Royal', group: 'De caractère' },
+  { id: 'braise', label: 'Braise', group: 'De caractère' },
+  { id: 'flamant', label: 'Flamant', group: 'De caractère' },
+  { id: 'radar', label: 'Radar', group: 'De caractère' },
+  { id: 'trame', label: 'Trame', group: 'De caractère' },
+  { id: 'spectre', label: 'Spectre', group: 'De caractère' },
+  { id: 'origine', label: 'Origine', group: 'Sobres' },
+  { id: 'volt', label: 'Volt', group: 'Sobres' },
+  { id: 'titane', label: 'Titane', group: 'Sobres' },
+  { id: 'ambre', label: 'Ambre', group: 'Sobres' },
+  { id: 'billet', label: 'Billet', group: 'Sobres' },
+  { id: 'signal', label: 'Signal', group: 'Sobres' },
+  { id: 'cobalt', label: 'Cobalt', group: 'Sobres' },
 ] as const;
 
 export const CUSTOM_PALETTE_ID = 'custom';
@@ -36,7 +43,7 @@ const STORAGE_KEY = 'v2liv-palette';
 const HEX = /^#[0-9a-f]{6}$/i;
 const WHITE = '#ffffff';
 const BLACK = '#0b0b0b';
-const DEFAULT_CHOICE: PaletteChoice = { id: 'origine', custom: '#5b2bff' };
+const DEFAULT_CHOICE: PaletteChoice = { id: 'ciel', custom: '#5b2bff' };
 
 function toChannels(hex: string): number[] {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
@@ -165,15 +172,18 @@ export function applyAppearance(dark: boolean, choice: PaletteChoice) {
     ?.setAttribute('content', read('--surface'));
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (icon) {
-    const svg = getLogoSvg(read('--accent'), read('--accent-ink'));
+    const accent = read('--accent');
+    const colors = ['--logo-from', '--logo-middle', '--logo-to'].map((name) => read(name) || accent);
+    const svg = getLogoSvg(colors, read('--accent-ink'));
     icon.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   }
 }
 
-/** A V drawn as a route that ends on its destination. */
-export const LOGO_ROUTE = 'M7.2 8.2 11.6 16.6 14.6 11.6';
-export const LOGO_STOP = { cx: 16.7, cy: 7.9, r: 1.75 };
+/** A V that is also a navigation arrow, folded in the middle and pointing at the destination. */
+export const LOGO_SHAPE =
+  'M4.6 5.9c0-.7.7-1.2 1.4-.9L12 8l6-3c.7-.3 1.4.2 1.4.9 0 .2 0 .4-.1.6l-6.3 12.6c-.4.8-1.6.8-2 0L4.7 6.5c-.1-.2-.1-.4-.1-.6z';
+export const LOGO_FOLD = 'M12 8v11.7c.4 0 .8-.2 1-.6l6.3-12.6c.1-.2.1-.4.1-.6 0-.7-.7-1.2-1.4-.9z';
 
-function getLogoSvg(accent: string, ink: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="7" fill="${accent}"/><path d="${LOGO_ROUTE}" fill="none" stroke="${ink}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${LOGO_STOP.cx}" cy="${LOGO_STOP.cy}" r="${LOGO_STOP.r}" fill="${ink}"/></svg>`;
+function getLogoSvg([from, middle, to]: string[], ink: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><linearGradient id="g" x2="1" y2="1"><stop stop-color="${from}"/><stop offset=".48" stop-color="${middle}"/><stop offset="1" stop-color="${to}"/></linearGradient><rect width="24" height="24" rx="7" fill="url(#g)"/><path d="${LOGO_SHAPE}" fill="${ink}"/><path d="${LOGO_FOLD}" fill="${middle}" fill-opacity=".34"/></svg>`;
 }

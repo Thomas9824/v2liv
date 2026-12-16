@@ -61,7 +61,7 @@ export const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-10 px-[var(--cell-x)] text-left align-middle whitespace-nowrap text-2xs font-medium text-zinc-400 [&:has([role=checkbox])]:pr-0',
+      'h-10 px-[var(--cell-x)] text-left align-middle whitespace-nowrap text-xs font-normal text-[var(--muted)] [&:has([role=checkbox])]:pr-0',
       className
     )}
     {...props}

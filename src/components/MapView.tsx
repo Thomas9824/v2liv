@@ -1,24 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Search } from 'lucide-react';
-import type { DeliveryMapPoint, Livraison } from '../types/database';
+import { ChevronRight, Search } from 'lucide-react';
+import type { DeliveryMapPoint, DeliveryRun, Livraison } from '../types/database';
 import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
+import { buildTipAddresses, rankTipAddresses, type TipOrder } from '../lib/tips';
+import { Rank } from './ui/list-row';
+import { splitAddress } from '../lib/display';
+import { navigate, useRouteParam } from '../lib/navigation';
+import { joinAddresses } from '../lib/route';
 import { loadGeocoder, type AddressPrecision, type Geocoder } from '../lib/geocoder';
 // Served under a name that changes with its content: browsers keep it for good.
 import addressBaseUrl from '../assets/adresses-angers.txt?url';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { HeroCard } from './ui/overview';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Badge } from './ui/badge';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 
 interface MapViewProps {
-  initialQuery: string;
   livraisons: Livraison[];
+  runs: DeliveryRun[];
   hideAmounts: boolean;
 }
 
+interface AddressRow {
+  address: string;
+  /** Missing when the address could not be placed. */
+  point?: DeliveryMapPoint;
+  count: number;
+  amount: number;
+  detail: string;
+}
+
 const PAGE_SIZE = 20;
+
+const openCourses = (point: DeliveryMapPoint) =>
+  navigate('courses', { lieu: joinAddresses(point.spellings) });
 
 const PRECISION_NOTES: Record<AddressPrecision, string | null> = {
   numero: null,
@@ -27,16 +45,18 @@ const PRECISION_NOTES: Record<AddressPrecision, string | null> = {
 };
 
 export function MapView({
-  initialQuery,
   livraisons,
+  runs,
   hideAmounts,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useRouteParam('q');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [showTips, setShowTips] = useState(false);
+  const [tipOrder, setTipOrder] = useState<TipOrder>('count');
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
 
   const [geocoder, setGeocoder] = useState<Geocoder | null>(null);
@@ -64,17 +84,45 @@ export function MapView({
     [livraisons, geocoder]
   );
 
-  const filteredPoints = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return points;
-    return points.filter(
-      (p) =>
-        p.address.toLowerCase().includes(q) ||
-        p.spellings.some((spelling) => spelling.toLowerCase().includes(q)) ||
-        p.restaurants.some((r) => r.toLowerCase().includes(q))
-    );
-  }, [points, query]);
+  const tips = useMemo(
+    () => new Map((geocoder ? buildTipAddresses(runs, geocoder) : []).map((tip) => [tip.address, tip])),
+    [runs, geocoder]
+  );
 
+  const rows = useMemo((): AddressRow[] => {
+    const q = query.trim().toLowerCase();
+    const matches = (address: string, point?: DeliveryMapPoint) =>
+      !q ||
+      [address, ...(point?.spellings ?? []), ...(point?.restaurants ?? [])].some((text) =>
+        text.toLowerCase().includes(q)
+      );
+    if (!showTips) {
+      return points
+        .filter((point) => matches(point.address, point))
+        .map((point) => ({
+          address: point.address,
+          point,
+          count: point.count,
+          amount: point.totalGain,
+          detail: point.restaurants.slice(0, 2).join(', '),
+        }));
+    }
+    const byAddress = new Map(points.map((point) => [point.address, point]));
+    return rankTipAddresses([...tips.values()], tipOrder).flatMap((tip) => {
+      const point = byAddress.get(tip.address);
+      if (!matches(tip.address, point)) return [];
+      const deliveries = point ? `${point.count} livraison${point.count > 1 ? 's' : ''}` : '';
+      const shared =
+        tip.shared > 0 ? `${tip.shared} pourboire${tip.shared > 1 ? 's partagés' : ' partagé'}` : '';
+      return [
+        { ...tip, point, detail: [deliveries, shared].filter(Boolean).join(' · ') },
+      ];
+    });
+  }, [points, tips, showTips, tipOrder, query]);
+
+  const byAmount = showTips && tipOrder === 'amount';
+  const noun = showTips ? 'pourboire' : 'course';
+  const hasSharedTips = [...tips.values()].some(({ shared }) => shared > 0);
   const approximate = points.filter((p) => p.precision !== 'numero').length;
 
   const totalDeliveriesMapped = useMemo(
@@ -120,8 +168,8 @@ export function MapView({
 
     layer.clearLayers();
 
-    const listToRender = query.trim() ? filteredPoints : points;
-    for (const pt of listToRender) {
+    for (const { point: pt } of rows) {
+      if (!pt) continue;
       const isSelected = selectedAddress === pt.address;
       const radius = Math.min(11, 4 + pt.count * 1.1);
 
@@ -168,6 +216,18 @@ export function MapView({
       deliverySummary.append('Livraisons : ', count, ' · Gain : ', gain);
       popup.append(deliverySummary);
 
+      const tip = tips.get(pt.address);
+      if (tip) {
+        const tipSummary = document.createElement('div');
+        tipSummary.className = 'map-popup-summary';
+        const tipCount = document.createElement('strong');
+        tipCount.textContent = String(tip.count);
+        const tipAmount = document.createElement('strong');
+        tipAmount.textContent = formatCurrency(tip.amount, hideAmounts);
+        tipSummary.append('Pourboires : ', tipCount, ' · Total : ', tipAmount);
+        popup.append(tipSummary);
+      }
+
       const restaurants = document.createElement('div');
       restaurants.textContent = `Restos : ${restosPreview}${extraCount}`;
       restaurants.className = 'map-popup-detail';
@@ -188,12 +248,19 @@ export function MapView({
         popup.append(precision);
       }
 
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.textContent = 'Voir les courses';
+      open.className = 'map-popup-action';
+      open.addEventListener('click', () => openCourses(pt));
+      popup.append(open);
+
       marker.bindPopup(popup);
 
       marker.on('click', () => setSelectedAddress(pt.address));
       marker.addTo(layer);
     }
-  }, [points, filteredPoints, query, selectedAddress, hideAmounts]);
+  }, [rows, tips, selectedAddress, hideAmounts]);
 
   const focusPoint = (pt: DeliveryMapPoint) => {
     // On phones the list sits below the map: bring the map back into view.
@@ -206,57 +273,73 @@ export function MapView({
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+    <div className="grid grid-cols-1 gap-[var(--bento-gap)] xl:grid-cols-12">
       {/* Interactive OpenStreetMap */}
-      <Card className="xl:col-span-8 overflow-hidden">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div>
-              <CardTitle>Livraisons</CardTitle>
-              <p className="mt-1 text-xs text-zinc-500 tabular-nums">
-                {points.length.toLocaleString('fr-FR')} adresses ·{' '}
-                {totalDeliveriesMapped.toLocaleString('fr-FR')} livraisons
-              </p>
-            </div>
-          </div>
-          {status === 'loading' && (
-            <span role="status" className="text-xs text-[var(--muted)]">
-              Placement des adresses…
-            </span>
-          )}
-          {status === 'error' && (
-            <div role="alert" className="flex items-center gap-2 text-xs text-[var(--status-error)]">
-              Adresses non chargées
-              <Button type="button" variant="outline" size="sm" onClick={() => setStatus('loading')}>
-                Réessayer
-              </Button>
-            </div>
-          )}
-          {approximate > 0 && (
-            <span className="flex items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums">
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full border-[1.5px] border-dashed border-[var(--accent-text)]"
-              />
-              {approximate} approximative{approximate > 1 ? 's' : ''}
-            </span>
-          )}
-        </CardHeader>
-
-        <CardContent className="p-0 sm:p-0">
-          <div
-            ref={mapContainerRef}
-            className="z-0 h-[46dvh] min-h-[280px] w-full border-t border-[var(--line)] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0 sm:h-[540px]"
-          />
-        </CardContent>
+      <Card className="xl:col-span-8">
+        <div
+          ref={mapContainerRef}
+          className="z-0 map-canvas h-[46dvh] min-h-[280px] w-full [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0 sm:h-[540px] xl:h-[calc(100dvh-5.75rem)] xl:min-h-[496px]"
+        />
       </Card>
 
+      <div className="flex min-w-0 flex-col gap-[var(--bento-gap)] xl:col-span-4 xl:h-[max(calc(100dvh-5.75rem),496px)]">
+      <HeroCard
+        className="hero-card--short"
+        label="Adresses livrées"
+        value={points.length.toLocaleString('fr-FR')}
+        pills={[
+          `${totalDeliveriesMapped.toLocaleString('fr-FR')} livraisons`,
+          ...(approximate > 0 ? [`${approximate} approximative${approximate > 1 ? 's' : ''}`] : []),
+        ]}
+      />
+      {status === 'loading' && (
+        <span role="status" className="text-xs text-[var(--muted)]">
+          Placement des adresses…
+        </span>
+      )}
+      {status === 'error' && (
+        <div role="alert" className="flex items-center gap-2 text-xs text-[var(--status-error)]">
+          Adresses non chargées
+          <Button type="button" variant="outline" size="sm" onClick={() => setStatus('loading')}>
+            Réessayer
+          </Button>
+        </div>
+      )}
       {/* Delivery Addresses Directory */}
-      <Card className="flex flex-col sm:max-h-[60vh] xl:col-span-4 xl:max-h-[620px]">
+      <Card className="flex min-h-0 flex-col sm:max-xl:max-h-[60vh] xl:flex-1">
         <CardHeader className="pb-3 space-y-3">
-          <div>
-            <CardTitle>Adresses ({filteredPoints.length})</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <CardTitle>{showTips ? 'Avec pourboire' : 'Les plus livrées'}</CardTitle>
+            <Tabs
+              value={showTips ? 'tips' : 'deliveries'}
+              onValueChange={(value) => {
+                setShowTips(value === 'tips');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="w-full sm:w-auto"
+            >
+              <TabsList aria-label="Classer les adresses">
+                <TabsTrigger value="deliveries">Livraisons</TabsTrigger>
+                <TabsTrigger value="tips">Pourboires</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
+          {showTips && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-2xs text-[var(--muted)]">Classer par</p>
+              <Tabs value={tipOrder} onValueChange={(value) => setTipOrder(value as TipOrder)}>
+                <TabsList aria-label="Classer les pourboires par">
+                  <TabsTrigger value="count">Nombre</TabsTrigger>
+                  <TabsTrigger value="amount">Montant</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
+          {showTips && hasSharedTips && (
+            <p className="text-2xs text-[var(--muted)]">
+              En trajet groupé, on ne sait pas quelle adresse a donné : le pourboire est partagé.
+            </p>
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <Input
@@ -272,7 +355,7 @@ export function MapView({
         </CardHeader>
 
         <CardContent className="flex-1 overflow-y-auto border-t border-[var(--line)] p-0 sm:p-0">
-          {unknown.length > 0 && !query.trim() && (
+          {!showTips && unknown.length > 0 && !query.trim() && (
             <details className="border-b border-[var(--line)]">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between px-4 text-xs font-medium text-[var(--status-warning)]">
                 Adresses à vérifier
@@ -294,35 +377,50 @@ export function MapView({
             </details>
           )}
           <div className="divide-y divide-[var(--line)]">
-            {filteredPoints.slice(0, visibleCount).map((pt) => {
-              const active = selectedAddress === pt.address;
+            {rows.slice(0, visibleCount).map(({ address, point, count, amount, detail }, index) => {
+              const active = selectedAddress === address;
               return (
+                <div key={address}>
                 <button
-                  key={pt.address}
-                  onClick={() => focusPoint(pt)}
+                  onClick={() => point && focusPoint(point)}
+                  disabled={!point}
                   data-active={active ? 'true' : undefined}
-                  className="map-address-row w-full cursor-pointer px-4 py-3 text-left sm:py-2.5"
+                  className="map-address-row w-full cursor-pointer px-4 py-3 text-left disabled:cursor-default sm:py-2.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-medium text-zinc-900 line-clamp-1">
-                      {pt.address}
-                    </p>
-                    <Badge variant={pt.count > 1 ? 'default' : 'secondary'}>
-                      {pt.count}×
-                    </Badge>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-2xs text-zinc-500 tabular-nums">
-                    <span className="truncate max-w-[180px]">
-                      {pt.restaurants.slice(0, 2).join(', ')}
+                  <span className="flex items-center gap-3">
+                    {showTips && (
+                      <Rank value={index + 1} />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="row-title row-title--wrap">{splitAddress(address).street}</span>
+                      <span className="row-meta">
+                        {[splitAddress(address).town, detail].filter(Boolean).join(' · ')}
+                      </span>
                     </span>
-                    <span className="font-medium text-zinc-800">
-                      {formatCurrency(pt.totalGain, hideAmounts)}
+                    <span className="shrink-0 text-right">
+                      <span className="row-value">
+                        {byAmount ? formatCurrency(amount, hideAmounts) : `${count} ${noun}${count > 1 ? 's' : ''}`}
+                      </span>
+                      <span className="row-meta">
+                        {byAmount ? `${count} ${noun}${count > 1 ? 's' : ''}` : formatCurrency(amount, hideAmounts)}
+                      </span>
                     </span>
-                  </div>
+                  </span>
                 </button>
+                  {active && point && (
+                    <button
+                      type="button"
+                      onClick={() => openCourses(point)}
+                      className="group flex min-h-11 w-full cursor-pointer items-center gap-1.5 bg-[var(--surface-muted)] px-4 pb-2 text-left text-[13px] font-medium text-[var(--ink)]"
+                    >
+                      {point.count > 1 ? `Voir ses ${point.count} courses` : 'Voir sa course'}
+                      <ChevronRight size={15} aria-hidden="true" className="link-row-arrow" />
+                    </button>
+                  )}
+                </div>
               );
             })}
-            {filteredPoints.length > visibleCount && (
+            {rows.length > visibleCount && (
               <div className="p-2">
                 <Button
                   type="button"
@@ -334,14 +432,17 @@ export function MapView({
                 </Button>
               </div>
             )}
-            {status === 'ready' && filteredPoints.length === 0 && (
+            {status === 'ready' && rows.length === 0 && (
               <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">
-                Aucune adresse ne correspond à cette recherche.
+                {showTips && !query.trim()
+                  ? 'Aucun pourboire pour l’instant.'
+                  : 'Aucune adresse ne correspond à cette recherche.'}
               </p>
             )}
           </div>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

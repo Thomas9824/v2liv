@@ -24,8 +24,9 @@ import {
 } from '../../lib/insights';
 import { DAY_GROUPS } from '../../lib/shifts';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { openSection } from './sections';
-import { FigureRow, MetricTabs, formatMetric, type Figure } from './shared';
+import { openPeriod, openSection } from './sections';
+import { FigureTiles, type TileFigure } from '../ui/overview';
+import { MetricTabs, formatMetric } from './shared';
 
 const formatTime = (minutes: number) =>
   `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
@@ -49,67 +50,71 @@ export function SummarySection({
   onMetricChange,
   hideAmounts,
 }: SummarySectionProps) {
-  const { figures, rankings } = useMemo(() => {
+  const { average, figures, rankings } = useMemo(() => {
     const today = new Date();
     const total = mergeMoments('all', 'Total', days);
     const distance = days.reduce((sum, day) => sum + (day.hoursWorked > 0 ? day.distanceKm : 0), 0);
     const dayMoments = selectPeriods(days, 'day', getDayKey(today));
     const usualMinimum = getUsualMinimum(dayMoments);
     const bestHour = findBestHour(worked);
-    const figures: Figure[] = [
+    const figures: TileFigure[] = [
       {
         label: 'Rendement',
         value: formatMetric(total.payPerHour, 'payPerHour', hideAmounts),
-        detail: `${formatNumber(total.hours, 0)} h travaillées`,
+        note: `${formatNumber(total.hours, 0)} h travaillées`,
       },
       {
         label: 'Commandes par heure',
         value: formatNumber(total.ordersPerHour, 1),
-        detail: total.orders > 0 ? `une toutes les ${formatNumber(60 / total.ordersPerHour, 0)} min` : '',
+        note: total.orders > 0 ? `une toutes les ${formatNumber(60 / total.ordersPerHour, 0)} min` : '',
       },
       {
         label: 'Gain par commande',
         value: formatCurrency(total.orders > 0 ? total.pay / total.orders : 0, hideAmounts),
-        detail: 'base horaire comprise',
+        note: 'base horaire comprise',
       },
     ];
     if (usualMinimum !== null) {
       figures.push({
         label: '9 jours sur 10',
         value: formatMetric(usualMinimum, 'payPerHour', hideAmounts),
-        detail: 'ou plus',
+        note: 'ou plus',
       });
     }
     figures.push({
       label: 'Distance par heure',
       value: `${formatNumber(total.hours > 0 ? distance / total.hours : 0, 1)} km`,
-      detail: `${formatNumber(total.orders > 0 ? distance / total.orders : 0, 1)} km par commande`,
+      note: `${formatNumber(total.orders > 0 ? distance / total.orders : 0, 1)} km par commande`,
     });
     if (bestHour) {
       figures.push({
         label: 'Record en une heure',
-        value: `${bestHour.orders} commandes`,
-        detail: `${bestHour.date.toLocaleDateString('fr-FR')} · ${formatTime(bestHour.from)}`,
+        value: `${bestHour.orders} livrées`,
+        note: `${bestHour.date.toLocaleDateString('fr-FR')} · ${formatTime(bestHour.from)}`,
       });
     }
     const periods = (granularity: 'week' | 'month', currentKey: string) =>
       selectPeriods(buildPeriodSummaries(runs, shifts, granularity), granularity, currentKey);
     return {
+      average: total,
       figures,
       rankings: [
         { label: 'Service', moments: buildServiceGrid(worked) },
         { label: 'Jour', moments: buildWeekdayMoments(days) },
-        { label: 'Journée', moments: dayMoments },
-        { label: 'Semaine', moments: periods('week', getISOWeekInfo(today).key) },
-        { label: 'Mois', moments: periods('month', getMonthKey(today)) },
+        { label: 'Journée', moments: dayMoments, opens: true },
+        { label: 'Semaine', moments: periods('week', getISOWeekInfo(today).key), opens: true },
+        { label: 'Mois', moments: periods('month', getMonthKey(today)), opens: true },
       ],
     };
   }, [runs, shifts, days, worked, hideAmounts]);
 
-  const rows = rankings.flatMap(({ label, moments }) => {
+  const rows = rankings.flatMap(({ label, moments, opens = false }) => {
     const extremes = findExtremes(moments, metric);
-    return extremes ? [{ label, ...extremes }] : [];
+    return extremes ? [{ label, opens, ...extremes }] : [];
   });
+  // Services compare weekdays as they are paid: this is when to work, not which slot is efficient.
+  const lead = rows.find(({ label }) => label === 'Service')?.best;
+  const advantage = lead && average[metric] > 0 ? (lead[metric] / average[metric] - 1) * 100 : 0;
   const bestShifts = useMemo(
     () =>
       DAY_GROUPS.flatMap(({ id, label }) => {
@@ -121,68 +126,103 @@ export function SummarySection({
   );
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card>
-        <CardContent className="p-4 sm:p-5">
-          <FigureRow figures={figures} className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6" />
-        </CardContent>
-      </Card>
+    <div className="stack">
       <MetricTabs value={metric} onChange={onMetricChange} />
-      <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-12">
-        {bestShifts.length > 0 && (
-          <Card className="min-w-0 xl:order-2 xl:col-span-5">
-            <CardHeader className="pb-1">
-              <CardTitle>Meilleurs créneaux</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="divide-y divide-[var(--line)]">
-                {bestShifts.map(({ label, best }) => (
-                  <li key={label} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-2xs text-[var(--muted)]">{label}</p>
-                      <p className="mt-0.5 text-sm font-medium tabular-nums text-[var(--ink)]">{best.label}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="stat-number text-sm font-semibold text-[var(--accent-text)]">
+      {lead && (
+        <Card className="key-card">
+          <CardContent className="grid gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-12 lg:p-8">
+            <div className="flex flex-col justify-between gap-6">
+              <p className="card-title">
+                {metric === 'payPerHour' ? 'Votre heure vaut le plus' : 'Vous livrez le plus'}
+              </p>
+              <div>
+                <p className="key-amount text-[2.5rem] sm:text-6xl">
+                  {lead.label}
+                </p>
+                <p className="mt-4 text-[15px] tabular-nums text-[var(--ink-soft)]">
+                  {formatMetric(lead[metric], metric, hideAmounts)}
+                  {advantage >= 1 && `, ${formatNumber(advantage, 0)} % de plus que votre moyenne`}
+                </p>
+              </div>
+            </div>
+            {bestShifts.length > 0 && (
+              <div>
+                <h3 className="card-title">Meilleur créneau, jour par jour</h3>
+                <ul className="mt-2 divide-y divide-[var(--line)]">
+                  {bestShifts.map(({ label, best }) => (
+                    <li key={label} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-3 py-3">
+                      <span className="text-[13px] text-[var(--muted)]">{label}</span>
+                      <span className="text-[15px] font-semibold tabular-nums text-[var(--ink)]">{best.label}</span>
+                      <span className="text-right text-[13px] font-semibold tabular-nums text-[var(--accent-text)]">
                         {formatMetric(best[metric], metric, hideAmounts)}
-                      </p>
-                      <p className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">{best.detail}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => openSection('creneaux')}
-                className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--ink)] sm:min-h-9"
-              >
-                Comparer tous les créneaux
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </CardContent>
-          </Card>
-        )}
-        <Card className={`min-w-0 ${bestShifts.length > 0 ? 'xl:col-span-7' : 'xl:col-span-12'}`}>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => openSection('creneaux')}
+                  className="group mt-1 flex min-h-11 cursor-pointer items-center gap-1.5 text-[13px] font-medium text-[var(--ink)] sm:min-h-9"
+                >
+                  Comparer tous les créneaux
+                  <ChevronRight size={15} aria-hidden="true" className="link-row-arrow" />
+                </button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      <div className="grid gap-[var(--bento-gap)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <FigureTiles figures={figures} className="sm:grid-cols-3 xl:grid-cols-2" />
+        <Card className="min-w-0">
           <CardHeader className="pb-1">
-            <CardTitle>Le meilleur et le plus creux</CardTitle>
+            <CardTitle>Les extrêmes</CardTitle>
           </CardHeader>
           <CardContent>
+            <div
+              aria-hidden="true"
+              className="grid grid-cols-[60px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 pb-1 pt-2 text-[13px] text-[var(--muted)] sm:grid-cols-[88px_minmax(0,1fr)_minmax(0,1fr)]"
+            >
+              <span />
+              <span>Meilleur</span>
+              <span>Plus creux</span>
+            </div>
             <ul className="divide-y divide-[var(--line)]">
-              {rows.map(({ label, best, worst }) => (
-                <li key={label} className="grid grid-cols-[52px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 py-2.5 sm:grid-cols-[88px_minmax(0,1fr)_minmax(0,1fr)]">
-                  <p className="pt-0.5 text-2xs text-[var(--muted)] sm:text-xs">{label}</p>
+              {rows.map(({ label, opens, best, worst }) => (
+                <li key={label} className="grid grid-cols-[60px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 py-3 sm:grid-cols-[88px_minmax(0,1fr)_minmax(0,1fr)]">
+                  <p className="text-[13px] leading-5 text-[var(--muted)]">{label}</p>
                   {[
                     { name: 'Meilleur', moment: best, tone: 'font-semibold text-[var(--accent-text)]' },
                     { name: 'Plus creux', moment: worst, tone: 'font-medium text-[var(--muted)]' },
-                  ].map(({ name, moment, tone }) => (
-                    <div key={name} className="min-w-0" title={`${moment.orders} cmd en ${formatNumber(moment.hours, 1)} h`}>
-                      <p className={`stat-number text-sm ${tone}`}>
+                  ].map(({ name, moment, tone }) => {
+                    const title = `${moment.orders} commandes en ${formatNumber(moment.hours, 1)} h`;
+                    const content = (
+                      <>
                         <span className="sr-only">{name} : </span>
-                        {formatMetric(moment[metric], metric, hideAmounts)}
-                      </p>
-                      <p className="mt-0.5 text-2xs text-[var(--ink)] sm:text-xs">{moment.label}</p>
-                    </div>
-                  ))}
+                        <span className={`stat-number block text-[15px] leading-5 ${tone}`}>
+                          {formatMetric(moment[metric], metric, hideAmounts)}
+                        </span>
+                        <span className="mt-0.5 block text-[13px] text-[var(--ink-soft)]">
+                          {moment.label}
+                        </span>
+                      </>
+                    );
+                    return opens ? (
+                      <button
+                        key={name}
+                        type="button"
+                        title={`${title}. Voir les courses`}
+                        onClick={() => openPeriod(moment.key)}
+                        className="text-link min-w-0 self-start"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div key={name} title={title} className="min-w-0">
+                        {content}
+                      </div>
+                    );
+                  })}
                 </li>
               ))}
             </ul>

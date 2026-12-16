@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
-import type { AnalyticsRecords, DeliveryRun } from '../../types/database';
-import { formatCurrency, formatNumber } from '../../lib/analytics';
+import type { AnalyticsRecords, DeliveryRun, PeriodSummary } from '../../types/database';
+import { formatCurrency, formatNumber, getDayKey } from '../../lib/analytics';
+import { navigate } from '../../lib/navigation';
+import { HalfGauge } from '../IncomeGauge';
+import { LinkRow } from '../ui/list-row';
+import { Money } from '../ui/money';
+import { Overview } from '../ui/overview';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
 const RUN_TYPES = [
@@ -9,55 +14,17 @@ const RUN_TYPES = [
   { name: 'Triple', color: 'var(--chart-run-triple)' },
 ];
 
-const RING_SIZE = 150;
-const RING_WIDTH = 22;
-const RING_RADIUS = 57;
-const RING_GAP = 2;
-
-/** Repeats the list beside it, which screen readers use. */
-function Donut({ parts }: { parts: Array<{ name: string; color: string; share: number }> }) {
-  const length = 2 * Math.PI * RING_RADIUS;
-  const gap = parts.length > 1 ? RING_GAP : 0;
-  let start = 0;
-  return (
-    <svg
-      width={RING_SIZE}
-      height={RING_SIZE}
-      viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-      className="mx-auto block"
-      aria-hidden="true"
-    >
-      <g transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}>
-        {parts.map(({ name, color, share }) => {
-          const size = (share / 100) * length;
-          const offset = -start;
-          start += size;
-          return (
-            <circle
-              key={name}
-              cx={RING_SIZE / 2}
-              cy={RING_SIZE / 2}
-              r={RING_RADIUS}
-              fill="none"
-              stroke={color}
-              strokeWidth={RING_WIDTH}
-              strokeDasharray={`${Math.max(1, size - gap)} ${length}`}
-              strokeDashoffset={offset}
-            />
-          );
-        })}
-      </g>
-    </svg>
-  );
-}
+/** Days drawn beside the average. */
+const BAR_DAYS = 30;
 
 interface RunsSectionProps {
   runs: DeliveryRun[];
+  days: PeriodSummary[];
   records: AnalyticsRecords;
   hideAmounts: boolean;
 }
 
-export function RunsSection({ runs, records, hideAmounts }: RunsSectionProps) {
+export function RunsSection({ runs, days, records, hideAmounts }: RunsSectionProps) {
   const types = useMemo(() => {
     const counted = runs.filter((run) => run.orderCount > 0).length;
     return RUN_TYPES.flatMap(({ name, color }) => {
@@ -100,64 +67,119 @@ export function RunsSection({ runs, records, hideAmounts }: RunsSectionProps) {
     list.push({ label: 'Plus long trajet', run, value: distance(run), detail: money(run.gainReal) });
   }
 
+  const total = types.reduce(
+    (sum, { count, revenue }) => ({ count: sum.count + count, revenue: sum.revenue + revenue }),
+    { count: 0, revenue: 0 }
+  );
+  const grouped = total.count - (types.find(({ name }) => name === 'Simple')?.count ?? 0);
+  const bestType = types.reduce<(typeof types)[number] | null>(
+    (best, type) => (best && best.average >= type.average ? best : type),
+    null
+  );
+  const bestRun = [records.bestSimple, records.bestDouble, records.bestTriple].reduce(
+    (best, run) => (run && (!best || run.gainReal > best.gainReal) ? run : best),
+    null
+  );
+  const openRun = (run: DeliveryRun) =>
+    navigate('courses', {
+      q: run.codes.length === 1 ? run.codes[0].replace('#', '') : run.restaurants[0],
+      periode: getDayKey(run.parsedDate),
+    });
+
   return (
-    <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-2">
-      <Card className="min-w-0">
-        <CardHeader className="pb-2">
-          <CardTitle>Types de trajets</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Donut parts={types} />
-          <ul className="mt-2 divide-y divide-[var(--line)]">
-            {types.map((type) => (
-              <li key={type.name} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
-                    <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: type.color }} />
-                    {type.name}
-                    <span className="text-2xs font-normal tabular-nums text-[var(--muted)]">
-                      {formatNumber(type.share, 0)}%
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">
-                    {type.count} trajets · {type.orders} cmd
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="stat-number text-sm font-semibold text-[var(--ink)]">{money(type.revenue)}</p>
-                  <p className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">
-                    {money(type.average)} / trajet · {perKm(type.euroPerKm)}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-      <Card className="min-w-0">
-        <CardHeader className="pb-1">
-          <CardTitle>Records</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y divide-[var(--line)]">
-            {list.map(({ label, run, value, detail }) => (
-              <li key={label} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="text-2xs text-[var(--muted)]">{label}</p>
-                  <p className="mt-0.5 truncate text-[13px] font-medium text-[var(--ink)]">
-                    {run.restaurants.join(' + ')}
-                  </p>
-                  <p className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">{run.date}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="stat-number text-sm font-semibold text-[var(--ink)]">{value}</p>
-                  <p className="mt-0.5 text-2xs tabular-nums text-[var(--muted)]">{detail}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+    <div className="stack">
+      {bestType && (
+        <Overview
+          hero={{
+            label: 'Par trajet',
+            value: <Money value={total.revenue / total.count} hide={hideAmounts} />,
+            pills: [`${total.count} trajets`, `${formatNumber((grouped / total.count) * 100, 0)} % groupés`],
+            bars: days
+              .filter((day) => day.runsCount > 0)
+              .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+              .slice(-BAR_DAYS)
+              .map((day) => day.deliveryPay / day.runsCount),
+          }}
+          tiles={[
+            {
+              label: 'Paie le mieux',
+              value: bestType.name,
+              note: `${money(bestType.average)} par trajet`,
+              onOpen: () => navigate('courses', { filtre: bestType.name.toLowerCase() }),
+            },
+            {
+              label: 'Commandes',
+              value: formatNumber(types.reduce((sum, { orders }) => sum + orders, 0) / total.count, 2),
+              note: 'par trajet',
+            },
+          ]}
+          night={
+            bestRun
+              ? {
+                  label: 'Meilleur trajet',
+                  value: <Money value={bestRun.gainReal} hide={hideAmounts} />,
+                  pills: [bestRun.type, [...new Set(bestRun.restaurants)].join(' + '), bestRun.date],
+                  openLabel: 'Voir ce trajet',
+                  onOpen: () => openRun(bestRun),
+                }
+              : undefined
+          }
+        />
+      )}
+      <div className="grid grid-cols-1 items-start gap-[var(--bento-gap)] xl:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader className="pb-2">
+            <CardTitle>Types de trajets</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {types.length === 0 && (
+            <p className="text-[13px] text-[var(--muted)]">Aucun trajet importé pour l’instant.</p>
+          )}
+          <HalfGauge sources={types.map(({ name, color, count }) => ({ label: name, color, pay: count }))} />
+            <ul className="rows-flush mt-4 divide-y divide-[var(--line)]">
+              {types.map((type) => (
+                <li key={type.name}>
+                  <LinkRow
+                    onClick={() => navigate('courses', { filtre: type.name.toLowerCase() })}
+                    lead={
+                      <span
+                        aria-hidden="true"
+                        className="h-9 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: type.color }}
+                      />
+                    }
+                    title={`${type.name}, ${formatNumber(type.share, 0)} %`}
+                    meta={`${type.count} trajets · ${perKm(type.euroPerKm)}`}
+                    value={`${money(type.average)} / trajet`}
+                    valueMeta={`${money(type.revenue)} en tout`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+        <Card className="min-w-0">
+          <CardHeader className="pb-1">
+            <CardTitle>Records</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="rows-flush divide-y divide-[var(--line)]">
+              {list.map(({ label, run, value, detail }) => (
+                <li key={label}>
+                  <LinkRow
+                    hint="Voir ce trajet"
+                    onClick={() => openRun(run)}
+                    title={label}
+                    meta={`${[...new Set(run.restaurants)].join(' + ')} · ${run.date}`}
+                    value={value}
+                    valueMeta={detail}
+                  />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
