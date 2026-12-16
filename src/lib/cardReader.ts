@@ -5,6 +5,7 @@ import {
   type InkMap,
 } from './cardLayout';
 import {
+  isExpectedCode,
   normalizeAddress,
   normalizeOrderCode,
   normalizeRestaurant,
@@ -117,7 +118,7 @@ export async function readCard(
   if (!context) throw new Error('Impossible de lire une carte.');
   const { data } = context.getImageData(0, 0, card.width, card.height);
   const ink = buildInkMap(data, card.width, card.height);
-  const layout = analyzeCardLayout(data, ink);
+  const layout = analyzeCardLayout(data, ink, !edges.bottom);
 
   const readLines = async (boxes: Box[]) => {
     const texts: string[] = [];
@@ -174,11 +175,18 @@ export async function readCard(
 
   for (const order of layout.orders) {
     const restaurantLines = await readLines(order.restaurant);
-    const code = await readValue(
-      order.code,
-      (text) => normalizeOrderCode(text, restaurantLines.join(' '), prefixes),
-      'code'
-    );
+    const name = restaurantLines.join(' ');
+    const parseCode = (text: string) => normalizeOrderCode(text, name, prefixes);
+    // A prefix foreign to the restaurant is probably misread: another margin may settle it.
+    const code =
+      (await readValue(
+        order.code,
+        (text) => {
+          const parsed = parseCode(text);
+          return parsed && isExpectedCode(parsed, name, prefixes) ? parsed : null;
+        },
+        'code'
+      )) ?? (await readValue(order.code, parseCode, 'code'));
     const completedAt = await readValue(order.completedAt, parseCompletionTime);
     if (completedAt === null) {
       // Cut at the bottom, or the tail of an order whose code is above the screenshot.

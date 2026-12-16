@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { Session } from '@supabase/auth-js';
 import type {
-  GeocodeCache,
   Livraison,
   NavTab,
   PeriodGranularity,
@@ -9,7 +16,6 @@ import type {
 } from './types/database';
 import {
   deleteLivraison,
-  fetchAllGeocodeCache,
   fetchAllLivraisons,
   fetchAllPlanning,
   deletePlanning,
@@ -22,31 +28,38 @@ import {
   buildJoinedRuns,
   exportLivraisonsCSV,
 } from './lib/analytics';
+import { PALETTES, applyAppearance, loadPaletteChoice } from './lib/palette';
+import { lazyView, whenIdle } from './lib/lazyView';
+import type { ViewFocus } from './lib/search';
 import { AppHeader } from './components/AppHeader';
 import {
   loadChartPreferences,
   saveChartPreferences,
 } from './lib/chartPreferences';
+import { LoadBoundary } from './components/LoadBoundary';
 import { Sidebar } from './components/Sidebar';
-import { DashboardView } from './components/DashboardView';
-import { AnalyticsView } from './components/AnalyticsView';
-import { PlanningView } from './components/PlanningView';
-import { CoursesView } from './components/CoursesView';
-import { RestaurantsView } from './components/RestaurantsView';
-import { SettingsView } from './components/SettingsView';
-import { MapView } from './components/MapView';
-import { CommandPalette } from './components/CommandPalette';
-import { ScreenshotImportDialog } from './components/ScreenshotImportDialog';
 import { AuthScreen } from './components/AuthScreen';
 import { Button } from './components/ui/button';
 import { Card, CardContent } from './components/ui/card';
+import { LogoMark } from './components/ui/logo';
 
-type ThemePreference = 'light' | 'dark';
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'v2liv-theme';
 const SIDEBAR_STORAGE_KEY = 'v2liv-sidebar-collapsed';
 const HIDE_AMOUNTS_STORAGE_KEY = 'v2liv-hide-amounts';
 const NOTICE_DURATION_MS = 3500;
+
+const SYSTEM_DARK = window.matchMedia('(prefers-color-scheme: dark)');
+
+function isSystemDark() {
+  return SYSTEM_DARK.matches;
+}
+
+function subscribeToSystemTheme(onChange: () => void) {
+  SYSTEM_DARK.addEventListener('change', onChange);
+  return () => SYSTEM_DARK.removeEventListener('change', onChange);
+}
 
 function usePersistentFlag(key: string) {
   const [value, setValue] = useState(() => {
@@ -78,13 +91,67 @@ const TAB_TITLES: Record<NavTab, string> = {
   settings: 'Paramètres',
 };
 
+// Each view is downloaded on its own, so that the first page does not wait for the others.
+const dashboard = lazyView(() => import('./components/DashboardView').then((m) => m.DashboardView));
+const analytics = lazyView(() => import('./components/AnalyticsView').then((m) => m.AnalyticsView));
+const planningView = lazyView(() => import('./components/PlanningView').then((m) => m.PlanningView));
+const courses = lazyView(() => import('./components/CoursesView').then((m) => m.CoursesView));
+const restaurants = lazyView(() => import('./components/RestaurantsView').then((m) => m.RestaurantsView));
+const map = lazyView(() => import('./components/MapView').then((m) => m.MapView));
+const settings = lazyView(() => import('./components/SettingsView').then((m) => m.SettingsView));
+const palettePanel = lazyView(() => import('./components/CommandPalette').then((m) => m.CommandPalette));
+const importPanel = lazyView(() => import('./components/ScreenshotImportDialog').then((m) => m.ScreenshotImportDialog));
+
+const VIEWS: Record<NavTab, { preload: () => void }> = {
+  dashboard,
+  analytics,
+  planning: planningView,
+  courses,
+  restaurants,
+  map,
+  settings,
+};
+/** The map is heavier and rarely opened: it waits for its first visit. */
+const PRELOADED = [dashboard, palettePanel, analytics, courses, planningView, restaurants, importPanel, settings];
+
 function readTabFromHash(): NavTab {
-  const tab = window.location.hash.replace(/^#\/?/, '');
+  const [tab] = window.location.hash.replace(/^#\/?/, '').split('/');
   return Object.hasOwn(TAB_TITLES, tab) ? (tab as NavTab) : 'dashboard';
 }
 
+type TabFocus = ViewFocus & { tab: NavTab; key: number };
+
+// The first view arrives while the session and the data are being read.
+VIEWS[readTabFromHash()].preload();
+
 function navigateTo(tab: NavTab) {
   window.location.hash = `/${tab}`;
+}
+
+function ViewSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Chargement des données"
+      className="grid animate-pulse grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
+      {[0, 1, 2, 3].map((index) => (
+        <div
+          key={index}
+          className="h-32 rounded-xl border border-[var(--line)] bg-[var(--surface)]"
+        />
+      ))}
+      <div className="h-80 rounded-xl border border-[var(--line)] bg-[var(--surface)] sm:col-span-2 xl:col-span-3" />
+      <div className="h-80 rounded-xl border border-[var(--line)] bg-[var(--surface)] sm:col-span-2 xl:col-span-1" />
+    </div>
+  );
+}
+
+/** Stays true once the panel has been opened, so that it is neither loaded early nor lost. */
+function useOpenedOnce(open: boolean): boolean {
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  return opened || open;
 }
 
 export function App() {
@@ -92,19 +159,26 @@ export function App() {
   const [granularity, setGranularity] = useState<PeriodGranularity>('month');
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentFlag(SIDEBAR_STORAGE_KEY);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [focus, setFocus] = useState<TabFocus | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const searchOpened = useOpenedOnce(searchOpen);
+  const importOpened = useOpenedOnce(importOpen);
   const [hideAmounts, setHideAmounts] = usePersistentFlag(HIDE_AMOUNTS_STORAGE_KEY);
   const [chartPreferences, setChartPreferences] = useState(loadChartPreferences);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
   const [lastSync, setLastSync] = useState<Date | null>(null);
   const [theme, setTheme] = useState<ThemePreference>(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      return stored === 'dark' || stored === 'light' ? stored : 'system';
     } catch (error) {
       console.error('Impossible de lire la préférence de thème.', error);
-      return 'light';
+      return 'system';
     }
   });
+  const systemDark = useSyncExternalStore(subscribeToSystemTheme, isSystemDark);
+  const darkTheme = theme === 'dark' || (theme === 'system' && systemDark);
+  const [palette, setPalette] = useState(loadPaletteChoice);
   const [session, setSession] = useState<Session | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -112,7 +186,6 @@ export function App() {
 
   const [livraisons, setLivraisons] = useState<Livraison[]>([]);
   const [planning, setPlanning] = useState<PlanningEntry[]>([]);
-  const [geocodeCache, setGeocodeCache] = useState<GeocodeCache[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const dataRequestId = useRef(0);
@@ -120,13 +193,14 @@ export function App() {
   const authenticatedUserId = session?.user.id;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch (error) {
       console.error('Impossible d’enregistrer la préférence de thème.', error);
     }
   }, [theme]);
+
+  useEffect(() => applyAppearance(darkTheme, palette), [darkTheme, palette]);
 
   useEffect(() => saveChartPreferences(chartPreferences), [chartPreferences]);
 
@@ -135,6 +209,11 @@ export function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  // The search of a view does not outlive a visit to another one.
+  useEffect(() => {
+    setFocus((current) => (current?.tab === activeTab ? current : null));
+  }, [activeTab]);
 
   useEffect(() => {
     document.title = `${TAB_TITLES[activeTab]} — V2Liv`;
@@ -193,15 +272,13 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const [livData, planData, geoData] = await Promise.all([
+      const [livData, planData] = await Promise.all([
         fetchAllLivraisons(),
         fetchAllPlanning(),
-        fetchAllGeocodeCache(),
       ]);
       if (requestId !== dataRequestId.current) return;
       setLivraisons(livData);
       setPlanning(planData);
-      setGeocodeCache(geoData);
       setLastSync(new Date());
     } catch (err) {
       if (requestId !== dataRequestId.current) return;
@@ -226,7 +303,6 @@ export function App() {
     setLoadedUserId(null);
     setLivraisons([]);
     setPlanning([]);
-    setGeocodeCache([]);
     setError(null);
     setImportOpen(false);
     setSearchOpen(false);
@@ -237,6 +313,12 @@ export function App() {
     }
     void loadData();
   }, [authLoading, authenticatedUserId, loadData]);
+
+  // The other views come once the first one is on screen: changing page is then instant.
+  useEffect(() => {
+    if (!loadedUserId) return;
+    return whenIdle(() => PRELOADED.forEach(({ preload }) => preload()));
+  }, [loadedUserId]);
 
   const handleSignOut = async () => {
     setError(null);
@@ -316,8 +398,8 @@ export function App() {
   }, [setSidebarCollapsed]);
 
   const runs = useMemo(
-    () => buildJoinedRuns(livraisons, planning, geocodeCache),
-    [livraisons, planning, geocodeCache]
+    () => buildJoinedRuns(livraisons, planning),
+    [livraisons, planning]
   );
 
   const ordersCount = useMemo(
@@ -330,7 +412,7 @@ export function App() {
       <main className="app-shell relative flex min-h-[100svh] items-center justify-center px-4">
         <Card className="relative z-10 w-full max-w-sm">
           <CardContent className="flex items-center gap-3 p-5 text-sm text-zinc-600">
-            <span className="brand-wordmark">V2LIV</span>
+            <LogoMark />
             Vérification de la session…
           </CardContent>
         </Card>
@@ -345,7 +427,7 @@ export function App() {
       <main className="app-shell relative flex min-h-[100svh] items-center justify-center px-4">
         <Card className="relative z-10 w-full max-w-sm">
           <CardContent className="flex items-center gap-3 p-5 text-sm text-zinc-600">
-            <span className="brand-wordmark">V2LIV</span>
+            <LogoMark />
             Chargement de vos données…
           </CardContent>
         </Card>
@@ -386,15 +468,9 @@ export function App() {
 
         <main
           ref={mainRef}
-          className="app-main min-h-0 flex-1 overflow-x-hidden md:overflow-y-auto"
+          className="app-main min-h-0 flex-1 overflow-x-clip md:overflow-x-hidden md:overflow-y-auto"
         >
-          <div key={activeTab} className="view-enter mx-auto w-full max-w-[1440px] px-3 pt-4 sm:px-5 md:pt-1">
-          <div className="mb-4 md:hidden">
-            <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[var(--ink)]">
-              {TAB_TITLES[activeTab]}
-            </h1>
-          </div>
-
+          <div key={activeTab} className="view-enter mx-auto w-full max-w-[1440px] px-3 pt-3 sm:px-5 md:pt-1">
           {error ? (
             <Card>
               <CardContent className="p-6 text-sm text-zinc-800">
@@ -411,139 +487,167 @@ export function App() {
               </CardContent>
             </Card>
           ) : loading && livraisons.length === 0 ? (
-            <div
-              role="status"
-              aria-label="Chargement des données"
-              className="grid animate-pulse grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
-            >
-              {[0, 1, 2, 3].map((index) => (
-                <div
-                  key={index}
-                  className="h-32 rounded-xl border border-[var(--line)] bg-[var(--surface)]"
-                />
-              ))}
-              <div className="h-80 rounded-xl border border-[var(--line)] bg-[var(--surface)] sm:col-span-2 xl:col-span-3" />
-              <div className="h-80 rounded-xl border border-[var(--line)] bg-[var(--surface)] sm:col-span-2 xl:col-span-1" />
-            </div>
+            <ViewSkeleton />
           ) : (
-            <>
-              {activeTab === 'dashboard' && (
-                <DashboardView
-                  runs={runs}
-                  planning={planning}
-                  granularity={granularity}
-                  onGranularityChange={setGranularity}
-                  hideAmounts={hideAmounts}
-                  onToggleHide={() => setHideAmounts((h) => !h)}
-                  onNavigate={navigateTo}
-                  chartPreferences={chartPreferences}
-                />
-              )}
+            <LoadBoundary key={activeTab}>
+              <Suspense fallback={<ViewSkeleton />}>
+                {activeTab === 'dashboard' && (
+                  <dashboard.View
+                    runs={runs}
+                    planning={planning}
+                    granularity={granularity}
+                    onGranularityChange={setGranularity}
+                    hideAmounts={hideAmounts}
+                    onToggleHide={() => setHideAmounts((h) => !h)}
+                    onNavigate={navigateTo}
+                    chartPreferences={chartPreferences}
+                  />
+                )}
 
-              {activeTab === 'analytics' && (
-                <AnalyticsView
-                  runs={runs}
-                  planning={planning}
-                  hideAmounts={hideAmounts}
-                  chartPreferences={chartPreferences}
-                />
-              )}
+                {activeTab === 'analytics' && (
+                  <analytics.View
+                    runs={runs}
+                    planning={planning}
+                    hideAmounts={hideAmounts}
+                    chartPreferences={chartPreferences}
+                  />
+                )}
 
-              {activeTab === 'planning' && (
-                <PlanningView
-                  planning={planning}
-                  runs={runs}
-                  hideAmounts={hideAmounts}
-                  onAddPlanning={handleAddPlanning}
-                  onUpdatePlanning={handleUpdatePlanning}
-                  onDeletePlanning={handleDeletePlanning}
-                />
-              )}
+                {activeTab === 'planning' && (
+                  <planningView.View
+                    planning={planning}
+                    runs={runs}
+                    hideAmounts={hideAmounts}
+                    onAddPlanning={handleAddPlanning}
+                    onUpdatePlanning={handleUpdatePlanning}
+                    onDeletePlanning={handleDeletePlanning}
+                  />
+                )}
 
-              {activeTab === 'courses' && (
-                <CoursesView
-                  livraisons={livraisons}
-                  hideAmounts={hideAmounts}
-                  onUpdateCourse={handleUpdateCourse}
-                  onDeleteCourse={handleDeleteCourse}
-                />
-              )}
+                {activeTab === 'courses' && (
+                  <courses.View
+                    key={focus?.key}
+                    focus={focus}
+                    livraisons={livraisons}
+                    hideAmounts={hideAmounts}
+                    onUpdateCourse={handleUpdateCourse}
+                    onDeleteCourse={handleDeleteCourse}
+                  />
+                )}
 
-              {activeTab === 'restaurants' && (
-                <RestaurantsView
-                  livraisons={livraisons}
-                  hideAmounts={hideAmounts}
-                />
-              )}
+                {activeTab === 'restaurants' && (
+                  <restaurants.View
+                    key={focus?.key}
+                    initialQuery={focus?.query ?? ''}
+                    livraisons={livraisons}
+                    hideAmounts={hideAmounts}
+                  />
+                )}
 
-              {activeTab === 'map' && (
-                <MapView
-                  livraisons={livraisons}
-                  geocodeCache={geocodeCache}
-                  hideAmounts={hideAmounts}
-                />
-              )}
+                {activeTab === 'map' && (
+                  <map.View
+                    key={focus?.key}
+                    initialQuery={focus?.query ?? ''}
+                    livraisons={livraisons}
+                    hideAmounts={hideAmounts}
+                  />
+                )}
 
-              {activeTab === 'settings' && (
-                <SettingsView
-                  email={session.user.email ?? ''}
-                  darkTheme={theme === 'dark'}
-                  onDarkThemeChange={(dark) => setTheme(dark ? 'dark' : 'light')}
-                  hideAmounts={hideAmounts}
-                  onHideAmountsChange={setHideAmounts}
-                  chartPreferences={chartPreferences}
-                  onChartPreferencesChange={setChartPreferences}
-                  onSignOut={() => void handleSignOut()}
-                />
-              )}
-            </>
+                {activeTab === 'settings' && (
+                  <settings.View
+                    email={session.user.email ?? ''}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                    palette={palette}
+                    onPaletteChange={setPalette}
+                    hideAmounts={hideAmounts}
+                    onHideAmountsChange={setHideAmounts}
+                    chartPreferences={chartPreferences}
+                    onChartPreferencesChange={setChartPreferences}
+                    onSignOut={() => void handleSignOut()}
+                  />
+                )}
+              </Suspense>
+            </LoadBoundary>
           )}
         </div>
         </main>
       </div>
 
-      <CommandPalette
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelectTab={navigateTo}
-        runs={runs}
-        hideAmounts={hideAmounts}
-        actions={[
-          {
-            id: 'import',
-            label: 'Importer des images',
-            icon: 'image',
-            onSelect: () => setImportOpen(true),
-          },
-          {
-            id: 'export',
-            label: 'Exporter les courses en CSV',
-            icon: 'courses',
-            onSelect: () => exportLivraisonsCSV(livraisons),
-          },
-          {
-            id: 'amounts',
-            label: hideAmounts ? 'Afficher les montants' : 'Masquer les montants',
-            icon: 'time',
-            onSelect: () => setHideAmounts((h) => !h),
-          },
-          {
-            id: 'theme',
-            label: theme === 'dark' ? 'Passer en thème clair' : 'Passer en thème sombre',
-            icon: 'settings',
-            onSelect: () => setTheme((current) => (current === 'dark' ? 'light' : 'dark')),
-          },
-        ]}
-      />
+      {searchOpened && (
+        <Suspense fallback={null}>
+          <palettePanel.View
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onSelectTab={navigateTo}
+            onFocusView={(tab, query, period = null) => {
+              setFocus({ tab, query, period, key: Date.now() });
+              navigateTo(tab);
+            }}
+            runs={runs}
+            planning={planning}
+            hideAmounts={hideAmounts}
+            actions={[
+              {
+                id: 'import',
+                label: 'Importer des images',
+                keywords: 'ajouter capture photo scanner',
+                icon: 'image',
+                onSelect: () => setImportOpen(true),
+              },
+              {
+                id: 'export',
+                label: 'Exporter les courses en CSV',
+                keywords: 'telecharger excel',
+                icon: 'courses',
+                onSelect: () => exportLivraisonsCSV(livraisons),
+              },
+              {
+                id: 'amounts',
+                label: hideAmounts ? 'Afficher les montants' : 'Masquer les montants',
+                keywords: 'cacher confidentialite',
+                icon: 'time',
+                onSelect: () => setHideAmounts((h) => !h),
+              },
+              {
+                id: 'theme',
+                label: darkTheme ? 'Passer en thème clair' : 'Passer en thème sombre',
+                keywords: 'mode nuit jour dark light',
+                icon: 'settings',
+                onSelect: () => setTheme(darkTheme ? 'light' : 'dark'),
+              },
+              {
+                id: 'refresh',
+                label: 'Actualiser les données',
+                keywords: 'synchroniser recharger',
+                icon: 'time',
+                onSelect: () => void loadData(),
+              },
+              ...PALETTES.map((option) => ({
+                id: `palette-${option.id}`,
+                label: `Palette ${option.label}`,
+                keywords: 'couleur theme',
+                icon: 'settings' as const,
+                searchOnly: true,
+                onSelect: () => setPalette((current) => ({ ...current, id: option.id })),
+              })),
+            ]}
+          />
+        </Suspense>
+      )}
       <div role="status" aria-live="polite" className="notice-region">
         {notice && <p className="notice">{notice.text}</p>}
       </div>
-      <ScreenshotImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        livraisons={livraisons}
-        onSaved={loadData}
-      />
+      {importOpened && (
+        <Suspense fallback={null}>
+          <importPanel.View
+            open={importOpen}
+            onOpenChange={setImportOpen}
+            livraisons={livraisons}
+            onSaved={loadData}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -41,3 +41,46 @@ export function getAxisTicks(max: number, intervals = 4): number[] {
     Number((index * step).toFixed(6))
   );
 }
+
+interface PathPoint {
+  x: number;
+  y: number;
+}
+
+/** Smooth curve through the points that never overshoots them (monotone cubic). */
+export function getSmoothPath(points: PathPoint[]): string {
+  if (points.length === 0) return '';
+  const start = `M${points[0].x},${points[0].y}`;
+  if (points.length < 3) {
+    return start + points.slice(1).map(({ x, y }) => `L${x},${y}`).join('');
+  }
+  const slopes = points.slice(1).map((point, index) => {
+    const previous = points[index];
+    return (point.y - previous.y) / (point.x - previous.x);
+  });
+  const tangents = points.map((_, index) => {
+    if (index === 0 || index === points.length - 1) return 0;
+    const before = slopes[index - 1];
+    const after = slopes[index];
+    if (before * after <= 0) return 0;
+    return (
+      Math.sign(before) *
+      Math.min(Math.abs(before), Math.abs(after), Math.abs(before + after) / 4) *
+      2
+    );
+  });
+  tangents[0] = (3 * slopes[0] - tangents[1]) / 2;
+  tangents[points.length - 1] = (3 * slopes[slopes.length - 1] - tangents[points.length - 2]) / 2;
+
+  return (
+    start +
+    points
+      .slice(1)
+      .map((point, index) => {
+        const previous = points[index];
+        const third = (point.x - previous.x) / 3;
+        return `C${previous.x + third},${previous.y + third * tangents[index]} ${point.x - third},${point.y - third * tangents[index + 1]} ${point.x},${point.y}`;
+      })
+      .join('')
+  );
+}

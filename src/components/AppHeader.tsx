@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Button } from './ui/button';
+import { LogoMark } from './ui/logo';
 
 interface AppHeaderProps {
   title: string;
@@ -69,9 +70,9 @@ export function AppHeader({
   }, [menuOpen]);
 
   return (
-      <header className="app-topbar sticky top-0 z-20 flex h-14 items-center justify-between gap-2 px-3 sm:px-5 md:static md:shrink-0">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="brand-wordmark shrink-0 md:hidden">V2LIV</span>
+      <header className="app-topbar sticky top-0 z-20 flex items-center justify-between gap-2 px-3 sm:px-5 md:static md:shrink-0">
+        <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
+          <LogoMark className="md:hidden" />
           <Button
             variant="ghost"
             size="icon"
@@ -83,14 +84,12 @@ export function AppHeader({
           >
             <PanelLeft size={15} strokeWidth={1.7} />
           </Button>
-          <div className="hidden min-w-0 items-baseline gap-3 md:flex">
-            <h1 className="shrink-0 text-[15px] font-semibold tracking-tight text-[var(--ink)]">
-              {title}
-            </h1>
-          </div>
+          <h1 className="truncate text-base font-semibold min-[360px]:text-lg tracking-tight text-[var(--ink)] md:text-[15px]">
+            {title}
+          </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 md:gap-2">
+        <div className="flex shrink-0 items-center gap-0.5 md:gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -98,15 +97,15 @@ export function AppHeader({
             aria-label="Rechercher"
             className="h-11 w-11 md:hidden"
           >
-            <Search size={15} strokeWidth={1.7} />
+            <Search size={19} strokeWidth={1.7} />
           </Button>
           <Button
             size="icon"
             onClick={onOpenImport}
             aria-label="Importer les courses depuis des images"
-            className="h-11 w-11 md:hidden"
+            className="h-10 w-10 md:hidden"
           >
-            <Upload size={15} strokeWidth={1.7} />
+            <Upload size={17} strokeWidth={1.7} />
           </Button>
 
           <Button
@@ -171,12 +170,27 @@ export function AppHeader({
               aria-expanded={menuOpen}
               aria-controls="mobile-actions-menu"
             >
-              <MoreHorizontal size={15} strokeWidth={1.7} aria-hidden="true" />
+              <MoreHorizontal size={19} strokeWidth={1.7} aria-hidden="true" />
             </summary>
             <div
               id="mobile-actions-menu"
-              className="menu-surface absolute right-0 top-full z-30 mt-2 w-52 p-1.5"
+              className="menu-surface absolute right-0 top-full z-30 mt-2 w-60 p-1.5"
             >
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleHide();
+                  setMenuOpen(false);
+                }}
+                className="mobile-more-link flex min-h-12 w-full items-center gap-3 px-3 text-left text-sm"
+              >
+                {hideAmounts ? (
+                  <Eye size={17} strokeWidth={1.7} aria-hidden="true" />
+                ) : (
+                  <EyeOff size={17} strokeWidth={1.7} aria-hidden="true" />
+                )}
+                {hideAmounts ? 'Afficher les montants' : 'Masquer les montants'}
+              </button>
               <button
                 type="button"
                 disabled={refreshing}
@@ -184,9 +198,9 @@ export function AppHeader({
                   onRefresh();
                   setMenuOpen(false);
                 }}
-                className="mobile-more-link flex min-h-11 w-full items-center gap-3 px-2.5 text-left text-xs disabled:opacity-50"
+                className="mobile-more-link flex min-h-12 w-full items-center gap-3 px-3 text-left text-sm disabled:opacity-50"
               >
-                <RefreshCw size={15} strokeWidth={1.7} aria-hidden="true" />
+                <RefreshCw size={17} strokeWidth={1.7} aria-hidden="true" />
                 Actualiser
               </button>
               <button
@@ -196,9 +210,9 @@ export function AppHeader({
                   onExport();
                   setMenuOpen(false);
                 }}
-                className="mobile-more-link flex min-h-11 w-full items-center gap-3 px-2.5 text-left text-xs disabled:opacity-50"
+                className="mobile-more-link flex min-h-12 w-full items-center gap-3 px-3 text-left text-sm disabled:opacity-50"
               >
-                <Download size={15} strokeWidth={1.7} aria-hidden="true" />
+                <Download size={17} strokeWidth={1.7} aria-hidden="true" />
                 Exporter CSV
               </button>
             </div>

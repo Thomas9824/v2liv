@@ -66,7 +66,7 @@ export function RecentActivitiesTable({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Rechercher resto, code..."
-              className="w-48 rounded-xl border border-slate-200/90 bg-slate-50/60 py-1.5 pl-8 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-[var(--accent-hot)] focus:bg-white"
+              className="w-48 rounded-xl border border-slate-200/90 bg-slate-50/60 py-1.5 pl-8 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-[var(--accent-text)] focus:bg-white"
             />
           </div>
 
@@ -94,7 +94,7 @@ export function RecentActivitiesTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-100 text-[11px] font-medium text-slate-400">
+            <tr className="border-b border-slate-100 text-2xs font-medium text-slate-400">
               <th className="py-2.5 pr-3 w-8"></th>
               <th className="py-2.5 px-2">Course / Restaurant</th>
               <th className="py-2.5 px-2">Date</th>
@@ -115,12 +115,12 @@ export function RecentActivitiesTable({
               let badgeDot = 'bg-slate-400';
               let badgeLabel = 'Standard';
               if (ratio >= 2.2) {
-                badgeStyle = 'bg-[var(--accent-pink-soft)] text-[var(--accent-pink-ink)]';
-                badgeDot = 'bg-[var(--accent-pink)]';
+                badgeStyle = 'bg-[var(--surface-muted)] text-[var(--accent-text)]';
+                badgeDot = 'bg-[var(--accent)]';
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
               } else if (ratio > 0 && ratio < 1.3) {
-                badgeStyle = 'bg-[var(--accent-yellow-soft)] text-[var(--accent-yellow-ink)]';
-                badgeDot = 'bg-[var(--accent-yellow)]';
+                badgeStyle = 'bg-[var(--status-warning-bg)] text-[var(--status-warning)]';
+                badgeDot = 'bg-[var(--status-warning)]';
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
               } else if (ratio > 0) {
                 badgeLabel = `${formatNumber(ratio, 2)} €/km`;
@@ -131,7 +131,7 @@ export function RecentActivitiesTable({
                   key={item.id}
                   className={`transition-colors ${
                     isSelected
-                      ? 'bg-[var(--accent-pink-soft)]'
+                      ? 'bg-[var(--surface-muted)]'
                       : 'hover:bg-slate-50/70'
                   }`}
                 >
@@ -140,12 +140,12 @@ export function RecentActivitiesTable({
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelect(item.id)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-[var(--accent-hot)] focus:ring-[var(--accent-hot)]"
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-[var(--accent-text)] focus:ring-[var(--accent-text)]"
                     />
                   </td>
                   <td className="py-3 px-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-hot-soft)] text-[var(--accent-hot)]">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-[var(--accent-text)]">
                         <GeometricMark icon="restaurants" size="sm" />
                       </div>
                       <div className="min-w-0">
@@ -162,7 +162,7 @@ export function RecentActivitiesTable({
                     {item.Date}
                   </td>
                   <td className="py-3 px-2">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-700">
                       {item.Type || 'Simple'}
                     </span>
                   </td>
@@ -174,7 +174,7 @@ export function RecentActivitiesTable({
                   </td>
                   <td className="py-3 pl-2 text-right">
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${badgeStyle}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-2xs font-medium tabular-nums ${badgeStyle}`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${badgeDot}`} />
                       {badgeLabel}

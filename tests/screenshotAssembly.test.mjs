@@ -100,3 +100,16 @@ test('the most complete state of a run wins', () => {
     assert.equal(find(result, 'AAA-001').gain, 6.43);
   }
 });
+
+test('the earliest time is kept when the courier app changed it', () => {
+  const read = (...times) =>
+    assembleScreenshots(
+      times.map((time, index) => ({
+        name: String(index),
+        items: [day('02/06/2026'), card([order('AAA-001', time)])],
+      })),
+      ''
+    ).courses.map(({ course }) => course.completedAt);
+  assert.deepEqual(read('12:23', '12:33'), ['12:23']);
+  assert.deepEqual(read('13:02', '12:52'), ['12:52']);
+});

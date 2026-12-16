@@ -8,7 +8,7 @@ import {
   formatNumber,
   getAvailableMonths,
 } from '../lib/analytics';
-import { PayExtras } from './PayExtras';
+import { ListDetails, ListRow, LoadMore } from './ui/list-row';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import {
@@ -29,6 +29,7 @@ import {
 import { Badge } from './ui/badge';
 
 interface RestaurantsViewProps {
+  initialQuery: string;
   livraisons: Livraison[];
   hideAmounts: boolean;
 }
@@ -41,11 +42,15 @@ type RestaurantSortKey =
   | 'euroPerKm'
   | 'avgDistance';
 
+const PAGE_SIZE = 30;
+
 export function RestaurantsView({
+  initialQuery,
   livraisons,
   hideAmounts,
 }: RestaurantsViewProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<RestaurantSortKey>('count');
 
@@ -93,19 +98,22 @@ export function RestaurantsView({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative min-w-0 sm:w-48">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <div className="relative col-span-2 min-w-0 sm:w-48">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtrer un restaurant..."
+              placeholder="Filtrer un restaurant…"
+              aria-label="Filtrer un restaurant"
+              type="search"
+              enterKeyHint="search"
               className="w-full pl-8"
             />
           </div>
 
           <Select value={monthFilter} onValueChange={setMonthFilter}>
-            <SelectTrigger className="w-full sm:w-[160px]">
+            <SelectTrigger className="w-full sm:w-[160px]" aria-label="Période">
               <SelectValue placeholder="Période" />
             </SelectTrigger>
             <SelectContent>
@@ -122,7 +130,7 @@ export function RestaurantsView({
             value={sortBy}
             onValueChange={(v) => setSortBy(v as RestaurantSortKey)}
           >
-            <SelectTrigger className="w-full sm:w-[180px]">
+            <SelectTrigger className="w-full sm:w-[180px]" aria-label="Trier par">
               <SelectValue placeholder="Trier par" />
             </SelectTrigger>
             <SelectContent>
@@ -137,74 +145,37 @@ export function RestaurantsView({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-2 p-3 sm:hidden">
-        {restaurants.slice(0, 100).map((restaurant, index) => (
-          <article
+      <CardContent className="border-t border-[var(--line)] p-0 sm:p-0 lg:hidden">
+        {restaurants.slice(0, visibleCount).map((restaurant, index) => (
+          <ListRow
             key={restaurant.name}
-            className="surface-inset rounded-lg p-3"
+            title={`${index + 1}. ${restaurant.name}`}
+            meta={`${restaurant.count} livraisons · ${formatNumber(restaurant.euroPerKm, 2)} €/km`}
+            value={formatCurrency(restaurant.totalRevenue, hideAmounts)}
+            valueMeta={`${formatNumber(restaurant.revenueSharePct, 1)} %`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-zinc-950">
-                  <span className="mr-1.5 font-mono text-[11px] text-zinc-400">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  {restaurant.name}
-                </p>
-                {restaurant.uniqueAddresses > 0 && (
-                  <p className="mt-1 text-[11px] text-zinc-500">
-                    {restaurant.uniqueAddresses} adresses livrées
-                  </p>
-                )}
-              </div>
-              <p className="shrink-0 text-right">
-                <span className="block text-xs font-semibold tabular-nums text-zinc-950">
-                  {formatCurrency(restaurant.totalRevenue, hideAmounts)}
-                </span>
-                <span className="text-[11px] text-zinc-500">
-                  {restaurant.count} livraisons
-                </span>
-              </p>
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px]">
-              <div>
-                <p className="text-zinc-400">Groupées</p>
-                <p className="mt-0.5 tabular-nums text-zinc-700">
-                  {formatNumber(restaurant.groupedSharePct, 0)}%
-                </p>
-              </div>
-              <div>
-                <p className="text-zinc-400">Gain moyen</p>
-                <p className="mt-0.5 tabular-nums text-zinc-700">
-                  {formatCurrency(restaurant.avgRevenue, hideAmounts)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-zinc-400">Distance moyenne</p>
-                <p className="mt-0.5 tabular-nums text-zinc-700">
-                  {formatNumber(restaurant.avgDistance, 2)} km
-                </p>
-                <p className="mt-0.5 tabular-nums text-zinc-500">
-                  {formatNumber(restaurant.euroPerKm, 2)} €/km
-                </p>
-              </div>
-            </div>
-            <PayExtras
-              tip={restaurant.tips}
-              bonus={null}
-              hideAmounts={hideAmounts}
-              className="mt-2"
+            <ListDetails
+              items={[
+                { label: 'Gain moyen', value: formatCurrency(restaurant.avgRevenue, hideAmounts) },
+                {
+                  label: 'Distance moyenne',
+                  value: `${formatNumber(restaurant.avgDistance, 2)} km`,
+                },
+                { label: 'Groupées', value: `${formatNumber(restaurant.groupedSharePct, 0)} %` },
+                { label: 'Pourboires', value: formatCurrency(restaurant.tips, hideAmounts) },
+                { label: 'Adresses livrées', value: restaurant.uniqueAddresses },
+              ]}
             />
-          </article>
+          </ListRow>
         ))}
         {restaurants.length === 0 && (
-          <p className="py-8 text-center text-xs text-zinc-400">
+          <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">
             Aucun restaurant trouvé pour cette sélection.
           </p>
         )}
       </CardContent>
 
-      <CardContent className="hidden p-0 sm:block">
+      <CardContent className="hidden p-0 sm:p-0 lg:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -221,7 +192,7 @@ export function RestaurantsView({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {restaurants.slice(0, 100).map((r, idx) => (
+            {restaurants.slice(0, visibleCount).map((r, idx) => (
               <TableRow key={r.name}>
                 <TableCell className="pl-5 text-zinc-400 tabular-nums">
                   {idx + 1}
@@ -230,7 +201,7 @@ export function RestaurantsView({
                   <div>
                     <p className="font-medium text-zinc-950">{r.name}</p>
                     {r.uniqueAddresses > 0 && (
-                      <p className="text-[11px] text-zinc-400 tabular-nums">
+                      <p className="text-2xs text-zinc-400 tabular-nums">
                         {r.uniqueAddresses} adresses livrées
                       </p>
                     )}
@@ -277,6 +248,13 @@ export function RestaurantsView({
           </TableBody>
         </Table>
       </CardContent>
+      <LoadMore
+        visible={visibleCount}
+        total={restaurants.length}
+        step={PAGE_SIZE}
+        noun="restaurants"
+        onMore={() => setVisibleCount((count) => count + PAGE_SIZE)}
+      />
     </Card>
   );
 }

@@ -1,9 +1,12 @@
 @import "tailwindcss";
+@import "./palettes.css";
 
 @theme {
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-accent: var(--accent);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.45;
 
   --radius-lg: 10px;
   --radius-xl: 14px;
@@ -12,65 +15,38 @@
 
 :root {
   color-scheme: light;
-  --canvas: #ededed;
-  --surface: #f7f7f7;
-  --surface-raised: #ffffff;
-  --surface-muted: #ededed;
-  --ink: #0f0f0f;
-  --ink-soft: #221e1f;
-  --muted: #6d6667;
-  --line: #e8e4e5;
-  --badge-accent-bg: color-mix(in srgb, var(--accent-pink) 24%, var(--surface-raised));
-  --badge-accent-ink: var(--accent-pink-ink);
-  --accent: var(--accent-pink);
-  --accent-strong: var(--accent-pink-ink);
-  --accent-ink: var(--accent-pink-ink);
-  --accent-burgundy: #6d1426;
-  --accent-orange: #fe5d02;
-  --accent-orange-ink: var(--accent-burgundy);
-  --accent-pink: #f39fff;
-  --accent-pink-ink: #6e1625;
-  --accent-checkbox-bg: var(--accent-pink);
-  --accent-checkbox-ink: var(--accent-pink-ink);
-  --accent-yellow: #ffcc01;
-  --accent-yellow-ink: #413100;
-  --accent-lime: #85af25;
-  --accent-lime-ink: #263703;
-  --accent-burgundy-soft: color-mix(in srgb, var(--accent-burgundy) 12%, var(--surface));
-  --accent-orange-soft: color-mix(in srgb, var(--accent-orange) 12%, var(--surface));
-  --accent-pink-soft: color-mix(in srgb, var(--accent-pink) 14%, var(--surface));
-  --accent-yellow-soft: color-mix(in srgb, var(--accent-yellow) 16%, var(--surface));
-  --accent-lime-soft: color-mix(in srgb, var(--accent-lime) 16%, var(--surface));
-  --status-error: var(--accent-pink-ink);
-  --status-warning: var(--accent-yellow-ink);
-  --status-success: var(--accent-lime-ink);
-  --status-error-bg: color-mix(in srgb, var(--accent-pink-ink) 12%, var(--surface));
-  --status-warning-bg: var(--accent-yellow-soft);
-  --status-success-bg: var(--accent-lime-soft);
-  --accent-blue: var(--accent-pink);
-  --accent-green: var(--accent-lime);
-  --accent-lilac: var(--accent-yellow);
-  --accent-mint: color-mix(in srgb, var(--accent-lime) 18%, transparent);
-  --accent-hot: var(--accent-pink);
-  --accent-hot-soft: color-mix(in srgb, var(--accent-pink) 12%, transparent);
-  --nav-active-bg: color-mix(in srgb, var(--accent-pink) 12%, transparent);
-  --chart-primary: var(--muted);
-  --chart-secondary: var(--accent-pink);
-  --chart-run-simple: var(--accent-pink-ink);
-  --chart-run-double: var(--accent-pink);
-  --chart-run-triple: color-mix(in srgb, var(--accent-pink) 45%, var(--accent-pink-ink));
+  --cell-x: 0.625rem;
 
-  --color-zinc-50: #ffffff;
-  --color-zinc-100: #ededed;
-  --color-zinc-200: #e1ddde;
-  --color-zinc-300: #cbc5c6;
-  --color-zinc-400: #7a7173;
-  --color-zinc-500: #6d6467;
-  --color-zinc-600: #62595b;
-  --color-zinc-700: #4e4547;
-  --color-zinc-800: #382f31;
-  --color-zinc-900: #221e1f;
-  --color-zinc-950: #0f0f0f;
+  /* Statuses keep their meaning whatever the palette. */
+  --status-error: #a3122f;
+  --status-warning: #6b4e00;
+  --status-success: #35500a;
+  --status-error-bg: color-mix(in srgb, #a3122f 10%, var(--surface));
+  --status-warning-bg: color-mix(in srgb, #ffcc01 16%, var(--surface));
+  --status-success-bg: color-mix(in srgb, #85af25 16%, var(--surface));
+  --status-online: #85af25;
+}
+
+/* Derived from src/palettes.css. Repeated on [data-palette] for the previews in the settings. */
+:root,
+[data-palette] {
+  --chart-primary: var(--chart-base);
+  --chart-secondary: var(--chart-accent);
+  --chart-run-simple: var(--chart-base);
+  --chart-run-double: var(--chart-accent);
+  --chart-run-triple: var(--chart-third);
+
+  --color-zinc-50: var(--surface-raised);
+  --color-zinc-100: var(--surface-muted);
+  --color-zinc-200: var(--line);
+  --color-zinc-300: color-mix(in srgb, var(--muted) 45%, var(--line));
+  --color-zinc-400: var(--muted);
+  --color-zinc-500: var(--muted);
+  --color-zinc-600: color-mix(in srgb, var(--ink) 25%, var(--muted));
+  --color-zinc-700: color-mix(in srgb, var(--ink) 50%, var(--muted));
+  --color-zinc-800: color-mix(in srgb, var(--ink) 75%, var(--muted));
+  --color-zinc-900: var(--ink-soft);
+  --color-zinc-950: var(--ink);
 
   --color-slate-50: var(--color-zinc-50);
   --color-slate-100: var(--color-zinc-100);
@@ -86,44 +62,12 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #221e1f;
-  --surface: #2a2526;
-  --surface-raised: #322c2d;
-  --surface-muted: #3b3435;
-  --ink: #ededed;
-  --ink-soft: #d3cecf;
-  --muted: #aaa2a4;
-  --line: #423a3c;
-  --badge-accent-bg: color-mix(in srgb, var(--accent-pink) 18%, var(--surface-raised));
-  --badge-accent-ink: #f7c4ff;
-  --chart-run-simple: var(--muted);
-  --status-error: var(--accent-pink);
-  --status-warning: var(--accent-yellow);
+  --status-error: #ff9dae;
+  --status-warning: #ffcc01;
   --status-success: #b6d96a;
-  --status-error-bg: color-mix(in srgb, var(--accent-pink) 14%, var(--surface));
-
-  --color-zinc-50: #2a2526;
-  --color-zinc-100: #322c2d;
-  --color-zinc-200: #40393a;
-  --color-zinc-300: #52484a;
-  --color-zinc-400: #9a9193;
-  --color-zinc-500: #a49c9e;
-  --color-zinc-600: #bdb7b8;
-  --color-zinc-700: #d0cccd;
-  --color-zinc-800: #dfdcdc;
-  --color-zinc-900: #e6e4e5;
-  --color-zinc-950: #ededed;
-
-  --color-slate-50: var(--color-zinc-50);
-  --color-slate-100: var(--color-zinc-100);
-  --color-slate-200: var(--color-zinc-200);
-  --color-slate-300: var(--color-zinc-300);
-  --color-slate-400: var(--color-zinc-400);
-  --color-slate-500: var(--color-zinc-500);
-  --color-slate-600: var(--color-zinc-600);
-  --color-slate-700: var(--color-zinc-700);
-  --color-slate-800: var(--color-zinc-800);
-  --color-slate-900: var(--color-zinc-900);
+  --status-error-bg: color-mix(in srgb, #ff9dae 14%, var(--surface));
+  --color-zinc-50: var(--surface);
+  --color-zinc-100: var(--surface-raised);
 }
 
 @layer base {
@@ -156,7 +100,7 @@ html[data-theme="dark"] {
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-hot);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
 
@@ -227,10 +171,6 @@ html[data-theme="dark"] {
     display: flex;
     justify-content: center;
   }
-}
-
-.app-grain {
-  display: none;
 }
 
 .stat-number {
@@ -304,24 +244,6 @@ html[data-theme="dark"] {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.brand-wordmark {
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-}
-
-.brand-wordmark::after {
-  display: inline-block;
-  width: 0.35rem;
-  height: 0.35rem;
-  margin-left: 0.38rem;
-  background: var(--accent-hot);
-  content: "";
-  vertical-align: 0.08em;
 }
 
 .geometric-mark {
@@ -440,8 +362,27 @@ html[data-theme="dark"] {
 }
 
 .app-topbar {
-  border-color: var(--line);
+  height: calc(3.5rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
   background: var(--surface);
+}
+
+@media (max-width: 767px) {
+  .app-topbar {
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+/* On a phone the page scrolls under the top bar; elsewhere only the content scrolls. */
+.analytics-nav {
+  top: calc(3.5rem + env(safe-area-inset-top));
+  background: var(--surface);
+}
+
+@media (min-width: 768px) {
+  .analytics-nav {
+    top: 0;
+  }
 }
 
 .mobile-dock {
@@ -466,13 +407,15 @@ html[data-theme="dark"] {
     transform 160ms ease;
 }
 
-.mobile-dock-item[aria-current="page"] {
-  background: var(--nav-active-bg);
-  color: var(--ink);
+.mobile-dock-item[aria-current="page"],
+.mobile-dock-item[aria-current="page"]:hover,
+.mobile-dock-item[aria-current="page"] .geometric-mark {
+  color: var(--accent-ink);
 }
 
-.mobile-dock-item[aria-current="page"] .geometric-mark {
-  color: var(--accent-hot);
+.mobile-dock-item[aria-current="page"],
+.mobile-dock-item[aria-current="page"]:hover {
+  background: var(--accent);
 }
 
 .desktop-nav-item[aria-current="page"] {
@@ -480,7 +423,7 @@ html[data-theme="dark"] {
 }
 
 .desktop-nav-item[aria-current="page"] .nav-icon {
-  color: var(--accent-hot);
+  color: var(--accent-text);
 }
 
 .mobile-more > summary {
@@ -546,7 +489,7 @@ html[data-theme="dark"] {
 }
 
 .select-menu [data-highlighted] {
-  background: var(--accent-hot-soft);
+  background: var(--surface-muted);
   color: var(--ink);
 }
 
@@ -559,7 +502,7 @@ html[data-theme="dark"] {
 }
 
 .dialog-content[data-state="open"] {
-  animation: dialog-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: dialog-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .dialog-content[data-state="closed"] {
@@ -620,12 +563,15 @@ html[data-theme="dark"] {
   background: var(--surface-muted);
 }
 
-.mobile-more-link[aria-current="page"] {
-  background: var(--nav-active-bg);
+.mobile-more-link[aria-current="page"],
+.mobile-more-link[aria-current="page"]:hover,
+.mobile-more-link[aria-current="page"] .geometric-mark {
+  color: var(--accent-ink);
 }
 
-.mobile-more-link[aria-current="page"] .geometric-mark {
-  color: var(--accent-hot);
+.mobile-more-link[aria-current="page"],
+.mobile-more-link[aria-current="page"]:hover {
+  background: var(--accent);
 }
 
 .menu-accordion {
@@ -638,7 +584,7 @@ html[data-theme="dark"] {
 }
 
 .menu-accordion[open] {
-  border-color: color-mix(in srgb, var(--accent-hot) 26%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
 }
 
 .menu-accordion-trigger {
@@ -647,7 +593,7 @@ html[data-theme="dark"] {
 
 .menu-accordion-trigger:hover,
 .menu-accordion[open] .menu-accordion-trigger {
-  background: color-mix(in srgb, var(--accent-hot) 5%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-raised));
 }
 
 .menu-accordion-trigger::-webkit-details-marker {
@@ -679,19 +625,17 @@ html[data-theme="dark"] {
   background: var(--surface-raised);
 }
 
-.nav-item[aria-current="page"] {
-  border-color: transparent;
+.desktop-nav-item[aria-current="page"] {
   color: var(--ink);
 }
 
 .segmented-trigger[data-state="active"] {
-  border-color: color-mix(in srgb, var(--accent-hot) 20%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--line));
 }
 
 .mobile-table-scroll {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink) 30%, transparent) transparent;
-  -webkit-overflow-scrolling: touch;
 }
 
 .mobile-table-scroll > table {
@@ -699,8 +643,7 @@ html[data-theme="dark"] {
 }
 
 .status-dot {
-  background: var(--accent-green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-mint) 48%, transparent);
+  background: var(--status-online);
 }
 
 [class~="bg-red-50"] {
@@ -785,7 +728,7 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
 }
 
 .map-address-row[data-active="true"] {
-  background: var(--accent-orange-soft);
+  background: var(--surface-muted);
 }
 
 .map-address-row::before {
@@ -795,7 +738,7 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
   left: 0;
   width: 2px;
   border-radius: 999px;
-  background: var(--accent-hot);
+  background: var(--accent-text);
   content: "";
   opacity: 0;
   transform: scaleY(0.55);
@@ -810,8 +753,16 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
 }
 
 .map-address-row:focus-visible {
-  outline: 2px solid var(--accent-orange);
+  outline: 2px solid var(--accent-text);
   outline-offset: -2px;
+}
+
+@media (max-width: 767px) {
+  .leaflet-bar a {
+    width: 40px !important;
+    height: 40px !important;
+    line-height: 40px !important;
+  }
 }
 
 .leaflet-bar {
@@ -833,7 +784,7 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
 
 .leaflet-bar a:hover {
   background: var(--surface-muted) !important;
-  color: var(--accent-hot) !important;
+  color: var(--accent-text) !important;
 }
 
 .leaflet-bar a:last-child {
@@ -853,7 +804,7 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
 
 .leaflet-control-attribution a:hover,
 .leaflet-container a.leaflet-popup-close-button:hover {
-  color: var(--accent-hot) !important;
+  color: var(--accent-text) !important;
 }
 
 .leaflet-container a.leaflet-popup-close-button {
@@ -922,10 +873,51 @@ html[data-theme="dark"] .leaflet-tile-pane {
   background-clip: padding-box;
 }
 
-@media (max-width: 767px) {
-  .mobile-table-scroll > table {
-    min-width: max-content;
+/* Small laptops: tighter tables, so that every column fits. */
+@media (max-width: 1399px) {
+  :root {
+    --cell-x: 0.3rem;
   }
+}
+
+/* Phones: larger text, and dialogs that slide up from the bottom. */
+@media (max-width: 639px) {
+  :root {
+    --text-2xs: 0.75rem;
+    --text-xs: 0.8125rem;
+  }
+
+  .dialog-content--sheet:not(.bottom-auto)[data-state="open"] {
+    animation-name: sheet-enter;
+  }
+
+  .dialog-content--sheet:not(.bottom-auto)[data-state="closed"] {
+    animation-name: sheet-exit;
+  }
+}
+
+@keyframes sheet-enter {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-exit {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+.list-row > summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.list-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.list-row > summary:active {
+  background: var(--surface-muted);
 }
 
 @layer base {

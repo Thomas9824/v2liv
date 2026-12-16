@@ -1,15 +1,15 @@
 import type {
   AnalyticsRecords,
-  DeliveryCoordinate,
   DeliveryMapPoint,
   DeliveryRun,
-  GeocodeCache,
   Livraison,
   PeriodGranularity,
   PeriodSummary,
   PlanningEntry,
+  UnknownAddress,
   WeekdayStat,
 } from '../types/database';
+import type { Geocoder } from './geocoder';
 
 export const HOURLY_BASE_RATE = 7.5;
 
@@ -43,7 +43,7 @@ const MONTHS_FULL = [
   'Décembre',
 ];
 
-const WEEKDAYS_ORDERED = [
+export const WEEKDAYS_ORDERED = [
   { dayIndex: 1, dayName: 'Lundi', shortName: 'Lun' },
   { dayIndex: 2, dayName: 'Mardi', shortName: 'Mar' },
   { dayIndex: 3, dayName: 'Mercredi', shortName: 'Mer' },
@@ -172,12 +172,11 @@ function sumOf(orders: Livraison[], key: 'Pourboire (€)' | 'Prime (€)'): num
 
 /**
  * Group the orders of a day sharing the same type, gain and distance, up to the size of
- * that type, into single courier runs (Simple, Double, Triple) and join with planning & geocode_cache.
+ * that type, into single courier runs (Simple, Double, Triple) and join with planning.
  */
 export function buildJoinedRuns(
   livraisons: Livraison[],
-  planning: PlanningEntry[] = [],
-  geocodeCache: GeocodeCache[] = []
+  planning: PlanningEntry[] = []
 ): DeliveryRun[] {
   const valid = livraisons
     .filter(isValidLivraison)
@@ -191,11 +190,6 @@ export function buildJoinedRuns(
       type: p.TYPE,
       hours: (prev?.hours ?? 0) + Number(p.Heure ?? 0),
     });
-  }
-
-  const geoMap = new Map<string, GeocodeCache>();
-  for (const g of geocodeCache) {
-    geoMap.set(g.adresse, g);
   }
 
   const runs: DeliveryRun[] = [];
@@ -255,20 +249,6 @@ export function buildJoinedRuns(
       : count === 1 ? 'Simple' : count === 2 ? 'Double' : 'Triple';
 
     const shift = planningByDate.get(first.Date);
-    const deliveryPoints: DeliveryCoordinate[] = [];
-    for (const o of group) {
-      const addr = o['Adresse livraison']?.trim();
-      if (!addr) continue;
-      const coords = geoMap.get(addr);
-      if (coords) {
-        deliveryPoints.push({
-          address: addr,
-          lat: coords.lat,
-          lng: coords.lng,
-        });
-      }
-    }
-
     runs.push({
       id: group.map((g) => g.id).join('-'),
       date: first.Date,
@@ -289,81 +269,61 @@ export function buildJoinedRuns(
       euroPerKm: totalDist > 0 ? totalGain / totalDist : 0,
       shiftType: shift?.type ?? null,
       shiftHours: shift ? Number(shift.hours.toFixed(2)) : null,
-      deliveryPoints,
     });
   }
 
   return runs.reverse();
 }
 
+/** One point per place: two spellings of an address count as the same one. */
 export function buildDeliveryMapPoints(
   livraisons: Livraison[],
-  geocodeCache: GeocodeCache[]
-): DeliveryMapPoint[] {
-  const geoMap = new Map<string, GeocodeCache>();
-  for (const g of geocodeCache) {
-    geoMap.set(g.adresse, g);
+  locate: Geocoder
+): { points: DeliveryMapPoint[]; unknown: UnknownAddress[] } {
+  const points = new Map<string, DeliveryMapPoint>();
+  const unknown = new Map<string, UnknownAddress>();
+
+  for (const livraison of livraisons) {
+    if (!isValidLivraison(livraison)) continue;
+    const address = livraison['Adresse livraison']?.trim();
+    if (!address) continue;
+
+    const place = locate(address);
+    if (!place) {
+      const entry = unknown.get(address) ?? { address, count: 0 };
+      entry.count += 1;
+      unknown.set(address, entry);
+      continue;
+    }
+
+    const point = points.get(place.label) ?? {
+      address: place.label,
+      lat: place.lat,
+      lng: place.lng,
+      precision: place.precision,
+      spellings: [],
+      count: 0,
+      totalGain: 0,
+      restaurants: [],
+      lastDate: livraison.Date,
+    };
+    const restaurant = livraison.Restaurant?.trim();
+    point.count += 1;
+    point.totalGain += Number(livraison['Gain réel (€)'] ?? 0);
+    if (!point.spellings.includes(address)) point.spellings.push(address);
+    if (restaurant && !point.restaurants.includes(restaurant)) point.restaurants.push(restaurant);
+    if (Number(parseFrenchDate(livraison.Date)) >= Number(parseFrenchDate(point.lastDate))) {
+      point.lastDate = livraison.Date;
+    }
+    points.set(place.label, point);
   }
 
-  const byAddr = new Map<
-    string,
-    {
-      lat: number;
-      lng: number;
-      count: number;
-      totalGain: number;
-      restaurants: Set<string>;
-      lastDate: string;
-      lastTime: number;
-    }
-  >();
-
-  for (const l of livraisons) {
-    if (!isValidLivraison(l)) continue;
-    const addr = l['Adresse livraison']?.trim();
-    if (!addr) continue;
-    const geo = geoMap.get(addr);
-    if (!geo) continue;
-
-    const parsed = parseFrenchDate(l.Date)?.getTime() ?? 0;
-    const existing = byAddr.get(addr);
-    if (!existing) {
-      byAddr.set(addr, {
-        lat: geo.lat,
-        lng: geo.lng,
-        count: 1,
-        totalGain: Number(l['Gain réel (€)'] ?? 0),
-        restaurants: new Set(l.Restaurant ? [l.Restaurant.trim()] : []),
-        lastDate: l.Date,
-        lastTime: parsed,
-      });
-    } else {
-      existing.count += 1;
-      existing.totalGain += Number(l['Gain réel (€)'] ?? 0);
-      if (l.Restaurant) existing.restaurants.add(l.Restaurant.trim());
-      if (parsed >= existing.lastTime) {
-        existing.lastTime = parsed;
-        existing.lastDate = l.Date;
-      }
-    }
-  }
-
-  return Array.from(byAddr.entries())
-    .map(([address, val]) => ({
-      address,
-      lat: val.lat,
-      lng: val.lng,
-      count: val.count,
-      totalGain: Number(val.totalGain.toFixed(2)),
-      restaurants: Array.from(val.restaurants),
-      lastDate: val.lastDate,
-      isAngersArea:
-        val.lat >= 47.35 &&
-        val.lat <= 47.60 &&
-        val.lng >= -0.75 &&
-        val.lng <= -0.35,
-    }))
-    .sort((a, b) => b.count - a.count);
+  return {
+    points: [...points.values()]
+      .map((point) => ({ ...point, totalGain: Number(point.totalGain.toFixed(2)) }))
+      .sort((a, b) => b.count - a.count),
+    unknown: [...unknown.values()].sort((a, b) => b.count - a.count),
+  };
 }
 
 export function buildPeriodSummaries(
@@ -690,6 +650,7 @@ export function exportLivraisonsCSV(livraisons: Livraison[]) {
     'Distance affichée (km)',
     'Pourboire (€)',
     'Prime (€)',
+    'Heure livraison',
     'Adresse livraison',
   ];
   const rows = valid.map((l) =>
@@ -705,6 +666,7 @@ export function exportLivraisonsCSV(livraisons: Livraison[]) {
       l['Distance affichée (km)'] ?? '',
       l['Pourboire (€)'] ?? '',
       l['Prime (€)'] ?? '',
+      csvText(l['Heure livraison'] ?? null),
       csvText(l['Adresse livraison']),
     ].join(',')
   );

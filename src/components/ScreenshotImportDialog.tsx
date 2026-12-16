@@ -4,6 +4,7 @@ import type { Livraison } from '../types/database';
 import { insertLivraisons, updateLivraison } from '../lib/supabase';
 import type { LineKind } from '../lib/cardReader';
 import { codeKey, collectPrefixes } from '../lib/ocrText';
+import { findMissingTimes, type FoundTime } from '../lib/missingTimes';
 import { ORDER_COUNT, findPayIssue, getRunBonus } from '../lib/pay';
 import { assembleScreenshots, type ScreenshotReading } from '../lib/screenshotAssembly';
 import { getPerOrderValue, type ExtractedCourse } from '../lib/screenshotImport';
@@ -349,10 +350,14 @@ function getChanges(
       changes[key] = value;
     }
   }
+  const time = review.extracted.completedAt;
+  if (time && 'Heure livraison' in existing && !existing['Heure livraison']) {
+    changes['Heure livraison'] = time;
+  }
   return changes;
 }
 
-function makeNewDelivery(review: CourseReview): Omit<Livraison, 'id'> {
+function makeNewDelivery(review: CourseReview, storesTime: boolean): Omit<Livraison, 'id'> {
   const gainDisplayed = toNumber(review.fields.gain);
   const distanceDisplayed = toNumber(review.fields.distance);
   if (gainDisplayed === null || distanceDisplayed === null) {
@@ -378,6 +383,7 @@ function makeNewDelivery(review: CourseReview): Omit<Livraison, 'id'> {
     'Distance calculée (km)': null,
     'Pourboire (€)': shares.tip,
     'Prime (€)': shares.bonus,
+    ...(storesTime ? { 'Heure livraison': review.extracted.completedAt || null } : {}),
   };
 }
 
@@ -403,6 +409,7 @@ export function ScreenshotImportDialog({
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState('');
   const [incompleteCodes, setIncompleteCodes] = useState<string[]>([]);
+  const [foundTimes, setFoundTimes] = useState<FoundTime[]>([]);
   const [noCards, setNoCards] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -458,6 +465,7 @@ export function ScreenshotImportDialog({
     setProgress('Initialisation de la reconnaissance locale…');
     setReviews([]);
     setIncompleteCodes([]);
+    setFoundTimes([]);
     setNoCards([]);
     setError(null);
     setMessage(null);
@@ -529,14 +537,18 @@ export function ScreenshotImportDialog({
       });
 
       setReviews(parsed);
-      setIncompleteCodes(assembled.incompleteCodes);
+      const { times, knownCodes } = findMissingTimes(assembled.partialOrders, livraisons);
+      setFoundTimes(times);
+      setIncompleteCodes(
+        assembled.incompleteCodes.filter((code) => !knownCodes.has(codeKey(code)))
+      );
       setNoCards(
         readings
           .filter(({ items }) => items.every(({ kind }) => kind !== 'card'))
           .map(({ name }) => name)
       );
       setProgress('');
-      if (parsed.length === 0) {
+      if (parsed.length === 0 && times.length === 0) {
         setMessage('Aucune course lisible.');
       }
     } catch (caught) {
@@ -579,10 +591,12 @@ export function ScreenshotImportDialog({
     let updatedCount = 0;
 
     try {
+      // The column is added by supabase/ADD_HEURE_LIVRAISON.sql.
+      const storesTime = livraisons.some((livraison) => 'Heure livraison' in livraison);
       const newReviews = selected.filter((review) => !review.existing);
       if (newReviews.length > 0) {
         const inserted = await insertLivraisons(
-          newReviews.map(makeNewDelivery)
+          newReviews.map((review) => makeNewDelivery(review, storesTime))
         );
         insertedCount = inserted.length;
         setReviews((current) =>
@@ -666,11 +680,32 @@ export function ScreenshotImportDialog({
     }
   };
 
+  const saveTimes = async () => {
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    let saved = 0;
+    try {
+      for (const { id, time } of foundTimes) {
+        await updateLivraison(id, { 'Heure livraison': time });
+        saved += 1;
+      }
+      setMessage(`${saved} heure(s) ajoutée(s).`);
+    } catch (caught) {
+      setError(`Ajout interrompu après ${saved} heure(s) : ${errorMessage(caught)}.`);
+    } finally {
+      setFoundTimes((current) => current.slice(saved));
+      await onSaved();
+      setSaving(false);
+    }
+  };
+
   const reset = () => {
     setFiles([]);
     setSelectedDate('');
     setReviews([]);
     setIncompleteCodes([]);
+    setFoundTimes([]);
     setNoCards([]);
     setProgress('');
     setMessage(null);
@@ -685,8 +720,8 @@ export function ScreenshotImportDialog({
         if (!processing && !saving) onOpenChange(nextOpen);
       }}
     >
-      <DialogContent className="left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] max-h-[calc(100dvh_-_1.5rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-auto max-w-5xl translate-x-0 overflow-y-auto overscroll-contain rounded-2xl p-0 sm:left-[50%] sm:right-auto sm:top-[4%] sm:max-h-[92vh] sm:w-full sm:translate-x-[-50%]">
-        <Card className="min-w-0 border-0 shadow-none">
+      <DialogContent className="sm:max-w-5xl">
+        <Card className="min-w-0 rounded-none border-0 shadow-none">
           <CardHeader className="relative pr-14">
             <DialogTitle asChild>
               <CardTitle>Importer des images</CardTitle>
@@ -702,7 +737,7 @@ export function ScreenshotImportDialog({
                 variant="ghost"
                 size="icon"
                 aria-label="Fermer l’import"
-                className="absolute right-4 top-4"
+                className="absolute right-2 top-2 sm:right-4 sm:top-4"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -711,7 +746,7 @@ export function ScreenshotImportDialog({
           <CardContent className="space-y-4">
             <label
               htmlFor="screenshot-batch-date"
-              className="block max-w-xs space-y-1 text-[11px] text-zinc-500"
+              className="block space-y-1 sm:max-w-xs text-2xs text-zinc-500"
             >
               Date (facultatif)
               <Input
@@ -738,7 +773,7 @@ export function ScreenshotImportDialog({
                   );
                 }}
               />
-              <span className="block text-[11px] text-zinc-400">
+              <span className="block text-2xs text-zinc-400">
                 Pour les courses dont le jour n’est pas visible.
               </span>
             </label>
@@ -760,7 +795,7 @@ export function ScreenshotImportDialog({
                   setError(null);
                   setMessage(null);
                 }}
-                className="h-10 min-w-0 max-w-full py-2 text-[11px] sm:flex-1"
+                className="h-11 min-w-0 max-w-full py-2.5 text-xs file:mr-3 file:font-medium sm:h-10 sm:flex-1 sm:py-2 sm:text-2xs"
               />
               <Button
                 onClick={processImages}
@@ -769,12 +804,12 @@ export function ScreenshotImportDialog({
                   processing ||
                   saving
                 }
-                className="h-10 w-full shrink-0 sm:w-auto"
+                className="w-full shrink-0 sm:h-10 sm:w-auto"
               >
                 {processing ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
                 ) : (
-                  <GeometricMark icon="image" className="text-[var(--accent-orange)]" />
+                  <GeometricMark icon="image" className="text-[var(--accent-text)]" />
                 )}
                 Lire {files.length ? `${files.length} image(s)` : 'les images'}
               </Button>
@@ -804,6 +839,24 @@ export function ScreenshotImportDialog({
               </div>
             )}
 
+            {foundTimes.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-3 text-xs">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="font-medium text-[var(--ink)]">
+                    {foundTimes.length} heure(s) retrouvée(s) pour des courses déjà enregistrées
+                  </p>
+                  <p className="mt-0.5 break-words text-2xs text-[var(--muted)]">
+                    {foundTimes
+                      .map(({ code, date, time }) => `${code} · ${date} · ${time}`)
+                      .join(', ')}
+                  </p>
+                </div>
+                <Button variant="outline" onClick={saveTimes} disabled={saving || processing}>
+                  Ajouter les heures
+                </Button>
+              </div>
+            )}
+
             {reviews.length > 0 && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-y border-zinc-950/[0.06] py-3 text-xs">
@@ -813,7 +866,7 @@ export function ScreenshotImportDialog({
                   <Badge variant="outline">{readyCount} prête(s) à enregistrer</Badge>
                 </div>
 
-                <div className="max-h-[48vh] space-y-2 overflow-y-auto pr-1">
+                <div className="space-y-2 sm:max-h-[48vh] sm:overflow-y-auto sm:pr-1">
                   {reviews.map((review) => {
                     const changes = review.existing
                       ? getChanges(review, review.existing)
@@ -832,6 +885,7 @@ export function ScreenshotImportDialog({
                       >
                         <summary className="menu-accordion-trigger flex cursor-pointer list-none items-center gap-3 p-3">
                           <input
+                            className="h-5 w-5 shrink-0 sm:h-4 sm:w-4"
                             type="checkbox"
                             aria-label={`Sélectionner ${review.fields.code}`}
                             checked={review.selected}
@@ -859,17 +913,17 @@ export function ScreenshotImportDialog({
                                 : 'Nouvelle course'}
                           </Badge>
                           {isReady && getPayWarning(review) && (
-                            <span className="text-[11px] text-amber-700">À vérifier</span>
+                            <span className="text-2xs text-amber-700">À vérifier</span>
                           )}
                           {!isReady && (
-                            <span className="hidden text-[11px] text-amber-700 sm:inline">
+                            <span className="hidden text-2xs text-amber-700 sm:inline">
                               Champs requis à vérifier
                             </span>
                           )}
                         </summary>
                         <div className="space-y-3 border-t border-zinc-950/[0.06] p-3">
-                          <div className="grid gap-3 sm:grid-cols-4">
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Code course
                               <Input
                                 value={review.fields.code}
@@ -881,14 +935,14 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Date
                               <Input
                                 value={review.fields.date}
                                 readOnly
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Restaurant
                               <Input
                                 value={review.fields.restaurant}
@@ -900,7 +954,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Type
                               <Select
                                 value={review.fields.type}
@@ -918,7 +972,7 @@ export function ScreenshotImportDialog({
                                   }));
                                 }}
                               >
-                                <SelectTrigger className="h-10 w-full">
+                                <SelectTrigger className="w-full">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -930,7 +984,7 @@ export function ScreenshotImportDialog({
                             </label>
                           </div>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Adresse restaurant
                               <Input
                                 value={review.fields.restaurantAddress}
@@ -945,7 +999,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Adresse de livraison
                               <Input
                                 value={review.fields.deliveryAddress}
@@ -961,8 +1015,8 @@ export function ScreenshotImportDialog({
                               />
                             </label>
                           </div>
-                          <div className="grid gap-3 sm:grid-cols-4">
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Gain affiché (€)
                               <Input
                                 inputMode="decimal"
@@ -975,7 +1029,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Distance affichée (km)
                               <Input
                                 inputMode="decimal"
@@ -988,7 +1042,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                            <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                               Dont pourboire (€)
                               <Input
                                 inputMode="decimal"
@@ -1001,7 +1055,7 @@ export function ScreenshotImportDialog({
                                 }
                               />
                             </label>
-                            <p className="self-end text-[11px] text-zinc-400">
+                            <p className="self-end text-2xs text-zinc-400">
                               {getPayShares(review).bonus > 0 &&
                                 `Prime ${getPayShares(review).bonus.toFixed(2)} € · `}
                               {review.sources.length} capture(s) · {review.extracted.completedAt || 'heure non détectée'}
@@ -1058,7 +1112,7 @@ export function ScreenshotImportDialog({
                   </p>
                 )}
                 {(incompleteCodes.length > 0 || noCards.length > 0) && (
-                  <p className="text-[11px] text-amber-700">
+                  <p className="text-2xs text-amber-700">
                     {incompleteCodes.length > 0 &&
                       `Coupées sur les captures, à reprendre en entier : ${incompleteCodes.join(', ')}. `}
                     {noCards.length > 0 &&
@@ -1066,7 +1120,7 @@ export function ScreenshotImportDialog({
                   </p>
                 )}
 
-                <div className="flex flex-col justify-between gap-2 border-t border-zinc-950/[0.06] pt-3 sm:flex-row sm:items-center">
+                <div className="sticky bottom-0 -mx-4 flex flex-col-reverse justify-between gap-2 border-t border-[var(--line)] bg-[var(--surface-raised)] px-4 py-3 sm:-mx-5 sm:flex-row sm:items-center sm:px-5">
                   <Button variant="ghost" onClick={reset} disabled={saving || processing}>
                     Recommencer
                   </Button>

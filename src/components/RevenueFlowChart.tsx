@@ -45,6 +45,7 @@ export function RevenueFlowChart({
         <Tabs
           value={granularity}
           onValueChange={(v) => onGranularityChange(v as PeriodGranularity)}
+          className="w-full sm:w-auto"
         >
           <TabsList>
             <TabsTrigger value="day">Jour</TabsTrigger>
@@ -78,13 +79,13 @@ export function RevenueFlowChart({
                 {formatCurrency(row.deliveryPay, hideAmounts)}
               </p>
               {row.tips > 0 && (
-                <p className="flex justify-between gap-4 pl-3 text-[11px] text-[var(--muted)]">
+                <p className="flex justify-between gap-4 pl-3 text-2xs text-[var(--muted)]">
                   <span>Pourboires</span>
                   {formatCurrency(row.tips, hideAmounts)}
                 </p>
               )}
               {row.bonuses > 0 && (
-                <p className="flex justify-between gap-4 pl-3 text-[11px] text-[var(--muted)]">
+                <p className="flex justify-between gap-4 pl-3 text-2xs text-[var(--muted)]">
                   <span>Primes</span>
                   {formatCurrency(row.bonuses, hideAmounts)}
                 </p>

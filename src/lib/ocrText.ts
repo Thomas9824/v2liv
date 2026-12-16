@@ -112,6 +112,12 @@ export function normalizeOrderCode(
   return `${resolved}-${suffix}`;
 }
 
+/** Whether the prefix is already in use, or abbreviates the name of the restaurant. */
+export function isExpectedCode(code: string, restaurant: string, prefixes: KnownPrefixes): boolean {
+  const prefix = code.slice(0, PREFIX_LENGTH);
+  return prefixes.has(prefix) || isSubsequence(prefix, lettersOf(restaurant));
+}
+
 function cleanText(text: string): string {
   return text
     .normalize('NFC')
@@ -146,7 +152,7 @@ export function normalizeRestaurant(lines: string[]): string {
     // Characters missing from the French OCR model.
     .replace(/^Yakitori\b.*$/, 'Yakitori 焼き鳥')
     .replace(/^Iberic\S$/, 'Ibericò')
-    .replace(/^Pok [IÎÏ]no$/, 'Pok Ïno');
+    .replace(/^Pok [IÎÏiîï]?\s?no$/, 'Pok Ïno');
 }
 
 /** Amounts always have two decimals, so a lost decimal point can be restored. */

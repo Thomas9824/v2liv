@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
+import { LogoMark } from './ui/logo';
 
 interface AuthScreenProps {
   initialError?: string | null;
@@ -39,13 +40,10 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
 
   return (
     <main className="app-shell relative flex min-h-[100svh] items-center justify-center overflow-hidden px-4 py-8">
-      <div className="app-grain" aria-hidden="true" />
       <Card className="relative z-10 w-full max-w-sm">
         <CardHeader className="items-center pb-5 pt-8 text-center">
-          <div className="accent-panel flex h-12 w-12 items-center justify-center font-mono text-xs font-bold tracking-widest">
-            V2L
-          </div>
-          <CardTitle className="mt-2 text-base">Connexion</CardTitle>
+          <LogoMark className="h-12 w-12" />
+          <CardTitle className="pt-2 text-lg">Connexion à V2Liv</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 pb-6">
           <form onSubmit={handleSubmit} className="space-y-3">
@@ -79,12 +77,12 @@ export function AuthScreen({ initialError }: AuthScreenProps) {
             <Button
               type="submit"
               disabled={submitting}
-              className="h-11 w-full"
+              className="h-11 w-full sm:h-11"
             >
               {submitting ? 'Connexion…' : 'Se connecter'}
             </Button>
           </form>
-          <p className="border-t border-zinc-950/[0.07] pt-3 text-center text-[11px] leading-relaxed text-zinc-500">
+          <p className="border-t border-zinc-950/[0.07] pt-3 text-center text-2xs leading-relaxed text-zinc-500">
             Comptes créés par l’administrateur.
           </p>
         </CardContent>

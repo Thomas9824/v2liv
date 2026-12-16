@@ -1,0 +1,283 @@
+/* Palettes of the settings screen, one block per mode. Contrast is checked in tests/palette.test.mjs. */
+
+/* La palette de départ de V2Liv. */
+:root,
+[data-palette="origine"] {
+  --canvas: #ededed;
+  --surface: #f7f7f7;
+  --surface-raised: #ffffff;
+  --surface-muted: #ededed;
+  --ink: #0f0f0f;
+  --ink-soft: #221e1f;
+  --muted: #6d6667;
+  --line: #e8e4e5;
+  --accent: #f39fff;
+  --accent-ink: #6e1625;
+  --accent-text: #6e1625;
+  --chart-base: #6d6667;
+  --chart-accent: #f39fff;
+  --chart-third: #6e1625;
+}
+[data-theme="dark"],
+[data-theme="dark"][data-palette="origine"],
+[data-theme="dark"] [data-palette="origine"] {
+  --canvas: #221e1f;
+  --surface: #2a2526;
+  --surface-raised: #322c2d;
+  --surface-muted: #3b3435;
+  --ink: #ededed;
+  --ink-soft: #d3cecf;
+  --muted: #aaa2a4;
+  --line: #423a3c;
+  --accent: #f39fff;
+  --accent-ink: #6e1625;
+  --accent-text: #f7c4ff;
+  --chart-base: #857a7d;
+  --chart-accent: #f39fff;
+  --chart-third: #ffffff;
+}
+
+/* Noir et jaune électrique. Réf. Lando Norris, Awwwards Site of the Year 2025 : #D2FF00, #111112. */
+[data-palette="volt"] {
+  --canvas: #e7e9e4;
+  --surface: #f4f5f2;
+  --surface-raised: #ffffff;
+  --surface-muted: #e9ebe6;
+  --ink: #111112;
+  --ink-soft: #26272a;
+  --muted: #62665f;
+  --line: #dfe2db;
+  --accent: #111112;
+  --accent-ink: #d2ff00;
+  --accent-text: #111112;
+  --chart-base: #b3b8aa;
+  --chart-accent: #111112;
+  --chart-third: #a9d100;
+}
+[data-theme="dark"][data-palette="volt"],
+[data-theme="dark"] [data-palette="volt"] {
+  --canvas: #0a0a0b;
+  --surface: #111112;
+  --surface-raised: #19191b;
+  --surface-muted: #252528;
+  --ink: #f4f5f2;
+  --ink-soft: #d3d5cf;
+  --muted: #9a9c98;
+  --line: #2b2b2e;
+  --accent: #d2ff00;
+  --accent-ink: #111112;
+  --accent-text: #d2ff00;
+  --chart-base: #6f726c;
+  --chart-accent: #d2ff00;
+  --chart-third: #ffffff;
+}
+
+/* Monochrome métal. Réf. Moto Finance, Awwwards SOTD : #0B0C07, #E1E5E5. */
+[data-palette="titane"] {
+  --canvas: #dce1e1;
+  --surface: #eef1f1;
+  --surface-raised: #ffffff;
+  --surface-muted: #e1e5e5;
+  --ink: #0b0c07;
+  --ink-soft: #262a28;
+  --muted: #5a6161;
+  --line: #d5dada;
+  --accent: #0b0c07;
+  --accent-ink: #e1e5e5;
+  --accent-text: #0b0c07;
+  --chart-base: #a3abab;
+  --chart-accent: #0b0c07;
+  --chart-third: #565e5e;
+}
+[data-theme="dark"][data-palette="titane"],
+[data-theme="dark"] [data-palette="titane"] {
+  --canvas: #050604;
+  --surface: #0b0c0a;
+  --surface-raised: #141614;
+  --surface-muted: #202422;
+  --ink: #eef1f1;
+  --ink-soft: #cdd3d2;
+  --muted: #959c9b;
+  --line: #272b29;
+  --accent: #e1e5e5;
+  --accent-ink: #0b0c07;
+  --accent-text: #e1e5e5;
+  --chart-base: #626a68;
+  --chart-accent: #e1e5e5;
+  --chart-third: #9aa3a1;
+}
+
+/* Ardoise et ambre. Réf. Runway Financial, Awwwards SOTD : #192227, #F9A600. */
+[data-palette="ambre"] {
+  --canvas: #dde3e6;
+  --surface: #f1f4f5;
+  --surface-raised: #ffffff;
+  --surface-muted: #e4eaec;
+  --ink: #192227;
+  --ink-soft: #2c3940;
+  --muted: #58656c;
+  --line: #d7dee1;
+  --accent: #f9a600;
+  --accent-ink: #192227;
+  --accent-text: #7a4f00;
+  --chart-base: #43545d;
+  --chart-accent: #f9a600;
+  --chart-third: #b4c2c9;
+}
+[data-theme="dark"][data-palette="ambre"],
+[data-theme="dark"] [data-palette="ambre"] {
+  --canvas: #10171b;
+  --surface: #192227;
+  --surface-raised: #212c32;
+  --surface-muted: #2d3a42;
+  --ink: #eef3f5;
+  --ink-soft: #ccd6db;
+  --muted: #9caab1;
+  --line: #303e46;
+  --accent: #f9a600;
+  --accent-ink: #192227;
+  --accent-text: #ffb829;
+  --chart-base: #6f808a;
+  --chart-accent: #f9a600;
+  --chart-third: #eef3f5;
+}
+
+/* Vert de banque. Réf. MoMoney, Awwwards SOTD : #00592B, #1CE585. */
+[data-palette="billet"] {
+  --canvas: #dbe6df;
+  --surface: #f1f6f3;
+  --surface-raised: #ffffff;
+  --surface-muted: #e1ebe5;
+  --ink: #04170d;
+  --ink-soft: #163022;
+  --muted: #506057;
+  --line: #d3dfd8;
+  --accent: #00592b;
+  --accent-ink: #1ce585;
+  --accent-text: #00592b;
+  --chart-base: #a3b5aa;
+  --chart-accent: #00592b;
+  --chart-third: #1ce585;
+}
+[data-theme="dark"][data-palette="billet"],
+[data-theme="dark"] [data-palette="billet"] {
+  --canvas: #03110a;
+  --surface: #071a10;
+  --surface-raised: #0d2417;
+  --surface-muted: #173625;
+  --ink: #eafaf1;
+  --ink-soft: #c5dccf;
+  --muted: #8fac9b;
+  --line: #1d3c2a;
+  --accent: #1ce585;
+  --accent-ink: #032614;
+  --accent-text: #1ce585;
+  --chart-base: #5b7a69;
+  --chart-accent: #1ce585;
+  --chart-third: #eafaf1;
+}
+
+/* Graphite et orange signal. Réf. Native, Awwwards SOTD : #343434, #FF4D00. */
+[data-palette="signal"] {
+  --canvas: #e4e4e4;
+  --surface: #f3f3f3;
+  --surface-raised: #ffffff;
+  --surface-muted: #e9e9e9;
+  --ink: #191919;
+  --ink-soft: #343434;
+  --muted: #626262;
+  --line: #dedede;
+  --accent: #ff4d00;
+  --accent-ink: #160600;
+  --accent-text: #a12e00;
+  --chart-base: #343434;
+  --chart-accent: #ff4d00;
+  --chart-third: #b5b5b5;
+}
+[data-theme="dark"][data-palette="signal"],
+[data-theme="dark"] [data-palette="signal"] {
+  --canvas: #0f0f0f;
+  --surface: #171717;
+  --surface-raised: #202020;
+  --surface-muted: #2d2d2d;
+  --ink: #f2f2f2;
+  --ink-soft: #d2d2d2;
+  --muted: #a0a0a0;
+  --line: #323232;
+  --accent: #ff4d00;
+  --accent-ink: #160600;
+  --accent-text: #ff8652;
+  --chart-base: #757575;
+  --chart-accent: #ff4d00;
+  --chart-third: #f2f2f2;
+}
+
+/* Bleu franc et jaune. Réf. Units, Awwwards SOTD : #0072E3, #FFB200. */
+[data-palette="cobalt"] {
+  --canvas: #dce3ed;
+  --surface: #f2f5fa;
+  --surface-raised: #ffffff;
+  --surface-muted: #e3e9f3;
+  --ink: #07152b;
+  --ink-soft: #1d2d47;
+  --muted: #546077;
+  --line: #d5dde9;
+  --accent: #0072e3;
+  --accent-ink: #ffffff;
+  --accent-text: #005ab3;
+  --chart-base: #ffb200;
+  --chart-accent: #0072e3;
+  --chart-third: #07152b;
+}
+[data-theme="dark"][data-palette="cobalt"],
+[data-theme="dark"] [data-palette="cobalt"] {
+  --canvas: #060c18;
+  --surface: #0b1424;
+  --surface-raised: #111d31;
+  --surface-muted: #1c2b45;
+  --ink: #edf3fc;
+  --ink-soft: #c7d3e6;
+  --muted: #93a4bf;
+  --line: #21314d;
+  --accent: #2b8bff;
+  --accent-ink: #04101f;
+  --accent-text: #6cb0ff;
+  --chart-base: #ffb200;
+  --chart-accent: #2b8bff;
+  --chart-third: #edf3fc;
+}
+
+/* Colour picked by the user: the variables are set by src/lib/palette.ts. */
+[data-palette="custom"] {
+  --canvas: #e4e4e4;
+  --surface: #f3f3f3;
+  --surface-raised: #ffffff;
+  --surface-muted: #e9e9e9;
+  --ink: #191919;
+  --ink-soft: #343434;
+  --muted: #626262;
+  --line: #dedede;
+  --accent: var(--custom-light-accent);
+  --accent-ink: var(--custom-light-ink);
+  --accent-text: var(--custom-light-text);
+  --chart-base: #343434;
+  --chart-accent: var(--custom-light-accent);
+  --chart-third: #b5b5b5;
+}
+[data-theme="dark"][data-palette="custom"],
+[data-theme="dark"] [data-palette="custom"] {
+  --canvas: #0f0f0f;
+  --surface: #171717;
+  --surface-raised: #202020;
+  --surface-muted: #2d2d2d;
+  --ink: #f2f2f2;
+  --ink-soft: #d2d2d2;
+  --muted: #a0a0a0;
+  --line: #323232;
+  --accent: var(--custom-dark-accent);
+  --accent-ink: var(--custom-dark-ink);
+  --accent-text: var(--custom-dark-text);
+  --chart-base: #757575;
+  --chart-accent: var(--custom-dark-accent);
+  --chart-third: #f2f2f2;
+}

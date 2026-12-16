@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import type {
   DeliveryRun,
   PeriodGranularity,
@@ -23,9 +24,12 @@ import {
   TableRow,
 } from './ui/table';
 import { Badge } from './ui/badge';
-import { Dialog, DialogContent } from './ui/dialog';
+import { Button } from './ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { PayExtras } from './PayExtras';
 import { GeometricMark } from './ui/geometric-mark';
+
+const MOBILE_ROWS = 6;
 
 interface PeriodBreakdownTableProps {
   summaries: PeriodSummary[];
@@ -42,6 +46,7 @@ export function PeriodBreakdownTable({
   planning,
   hideAmounts,
 }: PeriodBreakdownTableProps) {
+  const [showAll, setShowAll] = useState(false);
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodSummary | null>(null);
 
   const reversedSummaries = useMemo(
@@ -75,58 +80,54 @@ export function PeriodBreakdownTable({
           </div>
         </CardHeader>
 
-        <CardContent className="p-0">
-          <div className="max-h-[55vh] space-y-2 overflow-y-auto p-3 sm:hidden">
-            {reversedSummaries.map((period) => (
+        <CardContent className="p-0 sm:p-0">
+          <div className="border-t border-[var(--line)] lg:hidden">
+            {reversedSummaries.slice(0, showAll ? undefined : MOBILE_ROWS).map((period) => (
               <button
+                type="button"
                 key={period.key}
                 onClick={() => setSelectedPeriod(period)}
-                className="surface-inset w-full rounded-lg p-3 text-left transition-colors hover:brightness-[0.98]"
+                className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-b border-[var(--line)] px-4 py-2.5 text-left last:border-0 active:bg-[var(--surface-muted)]"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-zinc-950">
-                      {period.subLabel}
-                    </p>
-                    <p className="mt-1 text-[11px] text-zinc-500">
-                      {period.runsCount} trajets · {period.ordersCount} commandes
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="stat-number text-sm font-semibold text-zinc-950">
-                      {formatCurrency(period.totalPay, hideAmounts)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-zinc-500">
-                      {hideAmounts
-                        ? '•• €/h'
-                        : `${formatNumber(period.hourlyRate, 2)} €/h`}
-                    </p>
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-[var(--ink)]">
+                    {period.subLabel}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs tabular-nums text-[var(--muted)]">
+                    {formatNumber(period.hoursWorked, 1)} h · {period.ordersCount} courses ·{' '}
+                    {formatNumber(period.distanceKm, 0)} km
+                  </p>
                 </div>
-                <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-zinc-950/[0.07] pt-2 text-[11px]">
-                  <span className="text-zinc-500">
-                    <span className="block text-zinc-400">Heures</span>
-                    {formatNumber(period.hoursWorked, 1)}h
-                  </span>
-                  <span className="text-zinc-500">
-                    <span className="block text-zinc-400">Courses</span>
-                    {formatCurrency(period.deliveryPay, hideAmounts)}
-                  </span>
-                  <span className="text-right text-zinc-500">
-                    <span className="block text-zinc-400">Distance</span>
-                    {formatNumber(period.distanceKm, 1)} km
-                  </span>
+                <div className="shrink-0 text-right tabular-nums">
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    {formatCurrency(period.totalPay, hideAmounts)}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--muted)]">
+                    {hideAmounts ? '•• €/h' : `${formatNumber(period.hourlyRate, 2)} €/h`}
+                  </p>
                 </div>
-                <PayExtras
-                  tip={period.tips}
-                  bonus={period.bonuses}
-                  hideAmounts={hideAmounts}
-                  className="mt-2"
+                <ChevronRight
+                  size={16}
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                  className="shrink-0 text-[var(--muted)]"
                 />
               </button>
             ))}
+            {reversedSummaries.length > MOBILE_ROWS && (
+              <div className="border-t border-[var(--line)] p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => setShowAll((shown) => !shown)}
+                >
+                  {showAll ? 'Réduire' : `Tout afficher (${reversedSummaries.length})`}
+                </Button>
+              </div>
+            )}
           </div>
-          <div className="hidden max-h-[380px] overflow-y-auto sm:block">
+          <div className="hidden max-h-[380px] overflow-y-auto lg:block">
             <Table>
               <TableHeader className="sticky top-0 bg-white/95 backdrop-blur-sm z-10">
                 <TableRow>
@@ -145,8 +146,15 @@ export function PeriodBreakdownTable({
                 {reversedSummaries.map((p) => (
                   <TableRow
                     key={p.key}
+                    tabIndex={0}
+                    aria-label={`Détail de ${p.subLabel}`}
                     onClick={() => setSelectedPeriod(p)}
-                    className="cursor-pointer"
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      setSelectedPeriod(p);
+                    }}
+                    className="cursor-pointer focus-visible:outline-offset-[-2px]"
                   >
                     <TableCell className="pl-5">
                       <div className="flex items-center gap-2">
@@ -184,7 +192,7 @@ export function PeriodBreakdownTable({
                     </TableCell>
                     <TableCell className="text-right text-zinc-600 tabular-nums">
                       {p.runsCount}{' '}
-                      <span className="text-zinc-400">({p.ordersCount})</span>
+                      <span className="text-[var(--muted)]">({p.ordersCount})</span>
                     </TableCell>
                     <TableCell className="text-right text-zinc-600 tabular-nums pr-5">
                       {formatNumber(p.distanceKm, 1)} km
@@ -202,37 +210,40 @@ export function PeriodBreakdownTable({
         open={selectedPeriod !== null}
         onOpenChange={(open) => !open && setSelectedPeriod(null)}
       >
-        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1rem)] -translate-y-1/2 top-1/2 flex flex-col overflow-hidden p-0 sm:top-[18%] sm:max-h-[80vh] sm:max-w-2xl sm:translate-y-0">
+        <DialogContent className="flex flex-col overflow-hidden sm:max-w-2xl">
           {selectedPeriod && (
             <>
-              <div className="border-b border-zinc-100 px-5 py-4 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <GeometricMark icon="planning" className="text-[var(--accent-hot)]" />
+              <div className="flex items-center gap-3 border-b border-[var(--line)] py-3 pl-4 pr-2 sm:pl-5 sm:pr-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <GeometricMark icon="planning" className="text-[var(--accent-text)]" />
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-950">
-                      {selectedPeriod.subLabel}
-                    </h3>
-                    <p className="text-xs text-zinc-500 tabular-nums">
+                    <DialogTitle className="text-sm">{selectedPeriod.subLabel}</DialogTitle>
+                    <DialogDescription className="text-xs tabular-nums">
                       {formatNumber(selectedPeriod.hoursWorked, 2)}h ·{' '}
                       {selectedPeriod.runsCount} trajets ({selectedPeriod.ordersCount}{' '}
                       commandes) · {formatNumber(selectedPeriod.distanceKm, 1)} km
-                    </p>
+                    </DialogDescription>
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <p className="text-sm font-bold text-zinc-950 tabular-nums">
                     {formatCurrency(selectedPeriod.totalPay, hideAmounts)}
                   </p>
-                  <p className="text-[11px] text-zinc-500 tabular-nums">
+                  <p className="text-2xs text-zinc-500 tabular-nums">
                     {hideAmounts
                       ? '•• €/h'
                       : `${formatNumber(selectedPeriod.hourlyRate, 2)} €/h`}
                   </p>
                 </div>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon" aria-label="Fermer" className="shrink-0">
+                    <X className="h-4 w-4" />
+                  </Button>
+                </DialogClose>
               </div>
 
-              <div className="overflow-y-auto p-5 space-y-4">
-                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+              <div className="space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
                   <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
                     <p className="text-zinc-500">Fixe (7,50 €/h)</p>
                     <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
@@ -251,7 +262,7 @@ export function PeriodBreakdownTable({
                       className="mt-1"
                     />
                   </div>
-                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3">
+                  <div className="col-span-2 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 sm:col-span-1">
                     <p className="text-zinc-500">Groupage trajets</p>
                     <p className="mt-1 text-sm font-semibold text-zinc-950 tabular-nums">
                       {selectedPeriod.simpleRuns}S · {selectedPeriod.doubleRuns}D ·{' '}
@@ -262,7 +273,7 @@ export function PeriodBreakdownTable({
 
                 {periodDetails.shifts.length > 0 && (
                   <div>
-                    <p className="text-[11px] font-medium text-zinc-400 mb-2">
+                    <p className="text-2xs font-medium text-[var(--muted)] mb-2">
                       Shifts Planning ({periodDetails.shifts.length})
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -276,30 +287,32 @@ export function PeriodBreakdownTable({
                 )}
 
                 <div>
-                  <p className="text-[11px] font-medium text-zinc-400 mb-2">
+                  <p className="text-2xs font-medium text-[var(--muted)] mb-2">
                     Trajets ({periodDetails.runs.length})
                   </p>
                   <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200/80">
                     {periodDetails.runs.map((r) => (
                       <div
                         key={r.id}
-                        className="flex flex-col items-start justify-between gap-2 px-3 py-2 text-xs sm:flex-row sm:items-center"
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs"
                       >
                         <div className="min-w-0 pr-3">
                           <p className="font-medium text-zinc-900 truncate">
                             {r.restaurants.join(' + ')}
                           </p>
-                          <p className="text-[11px] text-zinc-400 tabular-nums">
+                          <p className="text-2xs text-[var(--muted)] tabular-nums">
                             {r.date} · {r.codes.join(', ')}
                           </p>
                           <PayExtras tip={r.tip} bonus={r.bonus} hideAmounts={hideAmounts} />
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums sm:gap-3">
-                          <Badge variant="secondary">{r.type}</Badge>
+                        <div className="flex shrink-0 flex-col-reverse items-end gap-1 tabular-nums sm:flex-row sm:items-center sm:gap-3">
+                          <Badge variant="secondary" className="hidden sm:inline-flex">
+                            {r.type}
+                          </Badge>
                           <span className="text-zinc-500">
                             {formatNumber(r.distanceReal, 2)} km
                           </span>
-                          <span className="font-semibold text-zinc-950 w-16 text-right">
+                          <span className="font-semibold text-right text-zinc-950 sm:w-16">
                             {formatCurrency(r.gainReal, hideAmounts)}
                           </span>
                         </div>

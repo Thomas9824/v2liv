@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
-import type { GeocodeCache, Livraison, PlanningEntry } from '../types/database';
+import { AuthClient } from '@supabase/auth-js';
+import { PostgrestClient } from '@supabase/postgrest-js';
+import type { Livraison, PlanningEntry } from '../types/database';
 
 const isDev = import.meta.env.DEV;
 const projectUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -13,16 +14,34 @@ if (!projectUrl || !supabaseKey) {
 
 const supabaseUrl = isDev
   ? `${window.location.origin}/supabase-proxy`
-  : projectUrl;
+  : projectUrl.replace(/\/+$/, '');
 
-export const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-    flowType: 'pkce',
+const auth = new AuthClient({
+  url: `${supabaseUrl}/auth/v1`,
+  headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+  // Same key as the full Supabase client: open sessions stay open.
+  storageKey: `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`,
+  persistSession: true,
+  autoRefreshToken: true,
+  detectSessionInUrl: true,
+  flowType: 'pkce',
+});
+
+const database = new PostgrestClient(`${supabaseUrl}/rest/v1`, {
+  fetch: async (input, init) => {
+    const { data } = await auth.getSession();
+    const headers = new Headers(init?.headers);
+    headers.set('apikey', supabaseKey);
+    headers.set('Authorization', `Bearer ${data.session?.access_token ?? supabaseKey}`);
+    return fetch(input, { ...init, headers });
   },
 });
+
+/** Accounts and tables only: the full client also ships realtime, storage and functions. */
+export const supabase = {
+  auth,
+  from: (table: 'livraisons' | 'planning') => database.from(table),
+};
 
 const PAGE_SIZE = 1000;
 
@@ -103,68 +122,30 @@ export async function deletePlanning(id: number): Promise<void> {
   if (error) throw error;
 }
 
-export async function fetchAllLivraisons(): Promise<Livraison[]> {
-  const allRows: Livraison[] = [];
-  let from = 0;
-
-  while (true) {
+/** Newest rows first. `expectedPages` are requested together instead of one after the other. */
+async function fetchAll<Row>(
+  table: 'livraisons' | 'planning',
+  expectedPages: number
+): Promise<Row[]> {
+  const fetchPage = async (page: number) => {
     const { data, error } = await supabase
-      .from('livraisons')
+      .from(table)
       .select('*')
       .order('id', { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-
+      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
     if (error) throw error;
-    if (!data || data.length === 0) break;
+    return (data ?? []) as Row[];
+  };
 
-    allRows.push(...(data as Livraison[]));
-    if (data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
+  const pages = await Promise.all(
+    Array.from({ length: expectedPages }, (_, page) => fetchPage(page))
+  );
+  while (pages[pages.length - 1].length === PAGE_SIZE) {
+    pages.push(await fetchPage(pages.length));
   }
-
-  return allRows;
+  return pages.flat();
 }
 
-export async function fetchAllPlanning(): Promise<PlanningEntry[]> {
-  const allRows: PlanningEntry[] = [];
-  let from = 0;
+export const fetchAllLivraisons = () => fetchAll<Livraison>('livraisons', 2);
 
-  while (true) {
-    const { data, error } = await supabase
-      .from('planning')
-      .select('*')
-      .order('id', { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-
-    allRows.push(...(data as PlanningEntry[]));
-    if (data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-
-  return allRows;
-}
-
-export async function fetchAllGeocodeCache(): Promise<GeocodeCache[]> {
-  const allRows: GeocodeCache[] = [];
-  let from = 0;
-
-  while (true) {
-    const { data, error } = await supabase
-      .from('geocode_cache')
-      .select('*')
-      .order('adresse', { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-
-    allRows.push(...(data as GeocodeCache[]));
-    if (data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-
-  return allRows;
-}
+export const fetchAllPlanning = () => fetchAll<PlanningEntry>('planning', 1);

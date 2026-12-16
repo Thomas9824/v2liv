@@ -4,13 +4,16 @@ import type { DeliveryRun, PlanningEntry } from '../types/database';
 import {
   HOURLY_BASE_RATE,
   formatCurrency,
+  formatMonthKeyLabel,
   formatNumber,
+  getMonthKey,
   parseFrenchDate,
 } from '../lib/analytics';
 import {
   getPlanningDuration,
   getPlanningDurationParts,
 } from '../lib/planningDuration';
+import { cn } from '../lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import {
@@ -26,6 +29,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import {
   Dialog,
+  DialogActions,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -38,6 +42,9 @@ import {
   SelectValue,
 } from './ui/select';
 import { GeometricMark } from './ui/geometric-mark';
+import { ListDetails, ListGroupHeader, ListRow, LoadMore } from './ui/list-row';
+
+const PAGE_SIZE = 30;
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
@@ -86,7 +93,7 @@ function DurationFields({
 
   return (
     <>
-      <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
+      <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
         Heures
         <Select value={hours} onValueChange={onHoursChange}>
           <SelectTrigger
@@ -104,7 +111,7 @@ function DurationFields({
           </SelectContent>
         </Select>
       </label>
-      <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
+      <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
         Minutes
         <Select value={minutes} onValueChange={onMinutesChange}>
           <SelectTrigger
@@ -135,6 +142,8 @@ export function PlanningView({
   onDeletePlanning,
 }: PlanningViewProps) {
   const [filterType, setFilterType] = useState<'ALL' | 'Semaine' | 'Week-End'>('ALL');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [formOpen, setFormOpen] = useState(false);
   const [newDate, setNewDate] = useState('');
   const [newType, setNewType] = useState<'Semaine' | 'Week-End'>('Semaine');
   const [newHours, setNewHours] = useState('');
@@ -212,6 +221,27 @@ export function PlanningView({
     [filtered]
   );
 
+  const visible = filtered.slice(0, visibleCount);
+  const monthHours = useMemo(() => {
+    const hours = new Map<string, number>();
+    for (const entry of filtered) {
+      const date = parseFrenchDate(entry.Date);
+      if (!date) continue;
+      const key = getMonthKey(date);
+      hours.set(key, (hours.get(key) ?? 0) + Number(entry.Heure ?? 0));
+    }
+    return hours;
+  }, [filtered]);
+  const visibleMonths: { key: string; entries: PlanningEntry[] }[] = [];
+  for (const entry of visible) {
+    const date = parseFrenchDate(entry.Date);
+    if (!date) continue;
+    const key = getMonthKey(date);
+    const last = visibleMonths[visibleMonths.length - 1];
+    if (last?.key === key) last.entries.push(entry);
+    else visibleMonths.push({ key, entries: [entry] });
+  }
+
   const now = new Date();
   const endOfToday = new Date(
     now.getFullYear(),
@@ -256,6 +286,7 @@ export function PlanningView({
       setNewDate('');
       setNewHours('');
       setNewMinutes('0');
+      setFormOpen(false);
     } catch (error) {
       setCreateError(
         getErrorMessage(error, 'Impossible d’ajouter ce créneau au planning.')
@@ -332,15 +363,30 @@ export function PlanningView({
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader>
+        <CardHeader className="hidden sm:flex">
           <CardTitle>Ajouter un créneau</CardTitle>
         </CardHeader>
-        <CardContent>
+        <button
+          type="button"
+          aria-expanded={formOpen}
+          aria-controls="planning-form"
+          onClick={() => setFormOpen((open) => !open)}
+          className="flex min-h-14 w-full cursor-pointer items-center justify-between px-4 text-sm font-semibold tracking-tight text-[var(--ink)] sm:hidden"
+        >
+          Ajouter un créneau
+          <Plus
+            size={18}
+            strokeWidth={1.8}
+            aria-hidden="true"
+            className={cn('transition-transform', formOpen && 'rotate-45')}
+          />
+        </button>
+        <CardContent id="planning-form" className={cn(!formOpen && 'hidden sm:block')}>
           <form
             onSubmit={handleAddPlanning}
-            className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]"
+            className="grid min-w-0 grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]"
           >
-            <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
+            <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
               Date
               <Input
                 type="date"
@@ -356,7 +402,7 @@ export function PlanningView({
                 }}
               />
             </label>
-            <label className="flex min-w-0 w-full flex-col gap-1.5 text-[11px] text-zinc-500">
+            <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
               Type
               <Select
                 value={newType}
@@ -389,7 +435,7 @@ export function PlanningView({
             <Button
               type="submit"
               disabled={creating}
-              className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
+              className="col-span-2 w-full shrink-0 xl:col-span-1 xl:w-auto"
             >
               <Plus className="h-3.5 w-3.5" />
               {creating ? 'Ajout…' : 'Ajouter'}
@@ -416,9 +462,10 @@ export function PlanningView({
 
           <Tabs
             value={filterType}
-            onValueChange={(v) =>
-              setFilterType(v as 'ALL' | 'Semaine' | 'Week-End')
-            }
+            onValueChange={(v) => {
+              setFilterType(v as 'ALL' | 'Semaine' | 'Week-End');
+              setVisibleCount(PAGE_SIZE);
+            }}
           >
             <TabsList>
               <TabsTrigger value="ALL">Tous</TabsTrigger>
@@ -428,96 +475,87 @@ export function PlanningView({
           </Tabs>
         </CardHeader>
 
-        <CardContent className="p-0">
-          <div className="space-y-2 p-3 sm:hidden">
-            {filtered.map((entry) => {
-              const parsed = parseFrenchDate(entry.Date);
-              const isUpcoming = parsed ? parsed > endOfToday : false;
-              const dayStats = statsByDate.get(entry.Date);
-              const courses = dayStats?.revenue ?? 0;
-              const base = Number(entry.Heure ?? 0) * HOURLY_BASE_RATE;
-              const total = base + courses;
-              const hourly = entry.Heure > 0 ? total / entry.Heure : 0;
+        <CardContent className="p-0 sm:p-0">
+          <div className="lg:hidden">
+            {visibleMonths.map((month) => (
+              <section key={month.key}>
+                <ListGroupHeader
+                  label={formatMonthKeyLabel(month.key)}
+                  detail={`${formatNumber(monthHours.get(month.key) ?? 0, 2)} h`}
+                />
+                {month.entries.map((entry) => {
+                  const parsed = parseFrenchDate(entry.Date);
+                  const isUpcoming = parsed ? parsed > endOfToday : false;
+                  const dayStats = statsByDate.get(entry.Date);
+                  const courses = dayStats?.revenue ?? 0;
+                  const base = Number(entry.Heure ?? 0) * HOURLY_BASE_RATE;
+                  const total = base + courses;
+                  const hourly = entry.Heure > 0 ? total / entry.Heure : 0;
 
-              return (
-                <article
-                  key={entry.id}
-                  className="surface-inset rounded-lg p-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold text-zinc-950">
-                        {entry.Date}
-                      </p>
-                      <p className="mt-1 text-[11px] tabular-nums text-zinc-500">
-                        {formatNumber(entry.Heure, 2)}h prévues
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant={entry.TYPE.toLowerCase().includes('week') ? 'default' : 'secondary'}>
-                        {entry.TYPE}
-                      </Badge>
-                      {isUpcoming && <Badge variant="outline">À venir</Badge>}
-                    </div>
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px]">
-                    <div>
-                      <p className="text-zinc-400">Fixe</p>
-                      <p className="mt-0.5 tabular-nums text-zinc-700">
-                        {isUpcoming ? '—' : formatCurrency(base, hideAmounts)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-zinc-400">Courses · {dayStats?.runs ?? 0} trajets</p>
-                      <p className="mt-0.5 tabular-nums text-zinc-700">
-                        {isUpcoming ? '—' : formatCurrency(courses, hideAmounts)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-zinc-400">Total jour</p>
-                      <p className="mt-0.5 font-semibold tabular-nums text-zinc-950">
-                        {isUpcoming ? '—' : formatCurrency(total, hideAmounts)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-zinc-400">Taux horaire</p>
-                      <p className="mt-0.5 tabular-nums text-zinc-700">
-                        {isUpcoming
-                          ? '—'
+                  return (
+                    <ListRow
+                      key={entry.id}
+                      title={
+                        parsed?.toLocaleDateString('fr-FR', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                        }) ?? entry.Date
+                      }
+                      meta={`${formatNumber(entry.Heure, 2)} h · ${entry.TYPE}`}
+                      value={isUpcoming ? 'À venir' : formatCurrency(total, hideAmounts)}
+                      valueMeta={
+                        isUpcoming
+                          ? undefined
                           : hideAmounts
                             ? '•• €/h'
-                            : `${formatNumber(hourly, 2)} €/h`}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex gap-2 border-t border-zinc-950/[0.07] pt-3">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-10 flex-1"
-                      onClick={() => openEditDialog(entry)}
+                            : `${formatNumber(hourly, 2)} €/h`
+                      }
                     >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Modifier
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-10 flex-1 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
-                      onClick={() => openDeleteDialog(entry)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Supprimer
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
+                      {!isUpcoming && (
+                        <ListDetails
+                          items={[
+                            { label: 'Fixe', value: formatCurrency(base, hideAmounts) },
+                            {
+                              label: `Courses · ${dayStats?.runs ?? 0} trajets`,
+                              value: formatCurrency(courses, hideAmounts),
+                            },
+                          ]}
+                        />
+                      )}
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="flex-1"
+                          aria-label={`Modifier le shift du ${entry.Date}`}
+                          onClick={() => openEditDialog(entry)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Modifier
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="flex-1 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
+                          aria-label={`Supprimer le shift du ${entry.Date}`}
+                          onClick={() => openDeleteDialog(entry)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Supprimer
+                        </Button>
+                      </div>
+                    </ListRow>
+                  );
+                })}
+              </section>
+            ))}
+            {filtered.length === 0 && (
+              <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">Aucun shift.</p>
+            )}
           </div>
-          <div className="hidden sm:block">
-          <Table className="min-w-[760px]">
+          <div className="hidden lg:block">
+          <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Date</TableHead>
@@ -531,7 +569,7 @@ export function PlanningView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((p) => {
+              {visible.map((p) => {
                 const parsed = parseFrenchDate(p.Date);
                 const isUpcoming = parsed ? parsed > endOfToday : false;
                 const dayStats = statsByDate.get(p.Date);
@@ -623,6 +661,13 @@ export function PlanningView({
           </Table>
           </div>
         </CardContent>
+        <LoadMore
+          visible={visibleCount}
+          total={filtered.length}
+          step={PAGE_SIZE}
+          noun="shifts"
+          onMore={() => setVisibleCount((count) => count + PAGE_SIZE)}
+        />
       </Card>
 
       <Dialog
@@ -634,7 +679,7 @@ export function PlanningView({
           }
         }}
       >
-        <DialogContent className="left-3 right-3 top-1/2 max-h-[calc(100dvh-2rem)] w-auto max-w-none translate-x-0 -translate-y-1/2 overflow-y-auto p-4 sm:left-[50%] sm:right-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:p-5">
+        <DialogContent className="px-4 pt-5 sm:max-w-md sm:px-5">
           {selectedEntry && dialogMode === 'edit' && (
             <form onSubmit={handleUpdatePlanning} className="space-y-4">
               <div>
@@ -643,8 +688,8 @@ export function PlanningView({
                   Modifiez la date, le type ou la durée de ce créneau.
                 </DialogDescription>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Date
                   <Input
                     type="date"
@@ -662,7 +707,7 @@ export function PlanningView({
                     }}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Type
                   <Select
                     value={editType}
@@ -695,25 +740,24 @@ export function PlanningView({
                   {dialogError}
                 </p>
               )}
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <DialogActions>
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={savingDialog}
                   onClick={() => setSelectedEntry(null)}
-                  className="h-11 sm:h-9"
                 >
                   Annuler
                 </Button>
-                <Button type="submit" disabled={savingDialog} className="h-11 sm:h-9">
+                <Button type="submit" disabled={savingDialog}>
                   {savingDialog ? 'Enregistrement…' : 'Enregistrer'}
                 </Button>
-              </div>
+              </DialogActions>
             </form>
           )}
 
           {selectedEntry && dialogMode === 'delete' && (
-            <div className="space-y-4">
+            <div className="space-y-4 pb-5">
               <div>
                 <DialogTitle>Supprimer ce shift ?</DialogTitle>
                 <DialogDescription className="mt-1">

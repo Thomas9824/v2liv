@@ -312,28 +312,28 @@ export function DashboardView({
         {/* Primary KPI Cards */}
         <div className="dashboard-kpis grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Card className="min-w-0 accent-panel revenue-net-card border-transparent md:col-span-2 lg:col-span-1">
-            <CardContent className="relative z-10 flex h-full min-w-0 flex-col p-5 sm:p-5">
+            <CardContent className="relative z-10 flex h-full min-w-0 flex-col p-4 sm:p-5">
               <div className="flex min-h-7 items-center justify-between">
-                <span className="text-xs font-medium text-[var(--accent-ink)]/70">
+                <span className="text-xs font-medium text-[var(--accent-ink)]/85">
                   Revenu net
                 </span>
                 <button
                   onClick={onToggleHide}
-                  className="cursor-pointer text-[var(--accent-ink)]/65 transition-colors hover:text-[var(--accent-ink)]"
+                  className="-m-3 flex h-11 w-11 cursor-pointer items-center justify-center text-[var(--accent-ink)]/75 transition-colors hover:text-[var(--accent-ink)]"
                   title={hideAmounts ? 'Afficher' : 'Masquer'}
                   aria-label={hideAmounts ? 'Afficher les montants' : 'Masquer les montants'}
                 >
                   {hideAmounts ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <EyeOff className="h-4 w-4" />
                   ) : (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                   )}
                 </button>
               </div>
-              <p className="stat-number mt-4 text-[28px] font-semibold leading-tight text-[var(--accent-ink)]">
+              <p className="stat-number mt-2 text-[32px] sm:mt-4 sm:text-[28px] font-semibold leading-tight text-[var(--accent-ink)]">
                 {formatCurrency(stats.totalNetPay, hideAmounts)}
               </p>
-              <div className="mt-auto flex min-h-8 items-center gap-2 pt-3 text-[11px] text-[var(--accent-ink)]/70">
+              <div className="mt-auto flex min-h-8 items-center gap-2 pt-3 text-2xs text-[var(--accent-ink)]/85">
                 <Badge variant="outline" className="gap-0.5 border-[var(--accent-ink)]/20 bg-transparent text-[var(--accent-ink)]">
                   {stats.momDelta >= 0 ? (
                     <ArrowUpRight className="h-3 w-3" />
@@ -349,9 +349,9 @@ export function DashboardView({
           </Card>
 
           <Card className="min-w-0">
-            <CardContent className="flex h-full min-w-0 flex-col p-5 sm:p-5">
+            <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-5">
               <div className="flex min-h-7 min-w-0 items-center justify-between gap-1.5">
-                <span className="min-w-0 truncate text-xs font-medium text-zinc-400">
+                <span className="min-w-0 truncate text-xs font-medium text-[var(--muted)]">
                   Revenu
                 </span>
                 <div className="flex shrink-0 gap-0.5">
@@ -359,7 +359,7 @@ export function DashboardView({
                     type="button"
                     size="sm"
                     variant={revenuePeriod === 'week' ? 'secondary' : 'ghost'}
-                    className="h-7 px-1.5 text-[11px]"
+                    className="h-10 px-3 text-xs sm:h-7 sm:px-1.5 sm:text-2xs"
                     aria-pressed={revenuePeriod === 'week'}
                     aria-label="Afficher le revenu de la semaine"
                     onClick={() => setRevenuePeriod('week')}
@@ -370,7 +370,7 @@ export function DashboardView({
                     type="button"
                     size="sm"
                     variant={revenuePeriod === 'month' ? 'secondary' : 'ghost'}
-                    className="h-7 px-1.5 text-[11px]"
+                    className="h-10 px-3 text-xs sm:h-7 sm:px-1.5 sm:text-2xs"
                     aria-pressed={revenuePeriod === 'month'}
                     aria-label="Afficher le revenu du mois"
                     onClick={() => setRevenuePeriod('month')}
@@ -379,22 +379,22 @@ export function DashboardView({
                   </Button>
                 </div>
               </div>
-              <p className="stat-number mt-4 truncate text-[28px] font-semibold leading-tight text-zinc-950">
+              <p className="stat-number mt-1 truncate text-[26px] sm:mt-4 sm:text-[28px] font-semibold leading-tight text-zinc-950">
                 {formatCurrency(
                   revenuePeriod === 'week' ? stats.weekRevenue : stats.monthRevenue,
                   hideAmounts
                 )}
               </p>
-              <div className="mt-auto min-h-8 pt-3 text-[11px] text-zinc-500">
+              <div className="mt-auto pt-1 text-2xs sm:min-h-8 sm:pt-3 text-zinc-500">
                 {revenuePeriod === 'week' ? 'Semaine en cours' : 'Mois en cours'}
               </div>
             </CardContent>
           </Card>
 
           <Card className="min-w-0">
-            <CardContent className="flex h-full min-w-0 flex-col p-5 sm:p-5">
+            <CardContent className="flex h-full min-w-0 flex-col p-4 sm:p-5">
               <div className="flex min-h-7 min-w-0 items-center justify-between gap-1.5">
-                <span className="min-w-0 truncate text-xs font-medium text-zinc-400">
+                <span className="min-w-0 truncate text-xs font-medium text-[var(--muted)]">
                   Prévision semaine
                 </span>
                 <div className="flex shrink-0 items-center">
@@ -402,18 +402,18 @@ export function DashboardView({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="h-6 w-6"
+                    className="h-10 w-10 sm:h-7 sm:w-7"
                     aria-label="Afficher cette semaine"
                     disabled={forecastWeekInfo.key === currentWeekInfo.key}
                     onClick={() => setForecastWeekSelection('current')}
                   >
-                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <ChevronLeft className="h-4 w-4" />
                   </Button>
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="h-6 w-6"
+                    className="h-10 w-10 sm:h-7 sm:w-7"
                     aria-label="Afficher la semaine prochaine"
                     disabled={
                       !hasNextWeekPlanning ||
@@ -421,14 +421,14 @@ export function DashboardView({
                     }
                     onClick={() => setForecastWeekSelection('next')}
                   >
-                    <ChevronRight className="h-3.5 w-3.5" />
+                    <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
-              <p className="stat-number mt-4 truncate text-[28px] font-semibold leading-tight text-zinc-950">
+              <p className="stat-number mt-1 truncate text-[26px] sm:mt-4 sm:text-[28px] font-semibold leading-tight text-zinc-950">
                 {formatCurrency(stats.weekForecast, hideAmounts)}
               </p>
-              <div className="mt-auto min-h-8 pt-3 text-[11px] text-zinc-500">
+              <div className="mt-auto pt-1 text-2xs sm:min-h-8 sm:pt-3 text-zinc-500">
                 <p>
                   Semaine {formatNumber(stats.plannedHoursByShiftType.weekday, 1)}h
                   {' · '}Week-End {formatNumber(stats.plannedHoursByShiftType.weekend, 1)}h
@@ -480,7 +480,7 @@ export function DashboardView({
                   style={{ width: `${100 - stats.baseSharePct}%` }}
                 />
               </div>
-              <div className="flex justify-between text-[11px] text-zinc-500 tabular-nums">
+              <div className="flex justify-between text-2xs text-zinc-500 tabular-nums">
                 <span>Base {formatNumber(stats.baseSharePct, 0)}%</span>
                 <span>Courses {formatNumber(100 - stats.baseSharePct, 0)}%</span>
               </div>
@@ -511,7 +511,7 @@ export function DashboardView({
               ].map(([label, amount]) => (
                 <div
                   key={label}
-                  className="flex items-center justify-between pl-3 text-[11px] text-zinc-500"
+                  className="flex items-center justify-between pl-3 text-2xs text-zinc-500"
                 >
                   <span>{label}</span>
                   <span className="tabular-nums">
@@ -531,7 +531,7 @@ export function DashboardView({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[11px] text-zinc-400">Taux Semaine</p>
+                <p className="text-2xs text-zinc-400">Taux Semaine</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {hideAmounts
                     ? '•• €/h'
@@ -539,7 +539,7 @@ export function DashboardView({
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[11px] text-zinc-400">Taux Week-End</p>
+                <p className="text-2xs text-zinc-400">Taux Week-End</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {hideAmounts
                     ? '•• €/h'
@@ -547,16 +547,16 @@ export function DashboardView({
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[11px] text-zinc-400">Trajets groupés</p>
+                <p className="text-2xs text-zinc-400">Trajets groupés</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {stats.groupedRuns}{' '}
-                  <span className="text-[11px] font-normal text-zinc-500">
+                  <span className="text-2xs font-normal text-zinc-500">
                     ({stats.totalRuns > 0 ? Math.round((stats.groupedRuns / stats.totalRuns) * 100) : 0}%)
                   </span>
                 </p>
               </div>
               <div className="rounded-xl surface-inset p-3">
-                <p className="text-[11px] text-zinc-400">Distance totale</p>
+                <p className="text-2xs text-zinc-400">Distance totale</p>
                 <p className="stat-number mt-1.5 text-sm font-medium text-zinc-950">
                   {formatNumber(stats.totalDistance, 0)} km
                 </p>
@@ -564,10 +564,10 @@ export function DashboardView({
             </div>
 
             <div className="rounded-xl surface-inset p-3">
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-2xs text-zinc-400">
                 Volume global
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+              <div className="mt-2 grid grid-cols-3 gap-2 text-2xs">
                 <div className="min-w-0">
                   <p className="text-zinc-500">Trajets</p>
                   <p className="stat-number mt-0.5 truncate text-sm font-medium text-zinc-950">
@@ -612,7 +612,7 @@ export function DashboardView({
                   <p className="font-medium text-zinc-900">
                     À venir · {nextShift.Date}
                   </p>
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-2xs text-zinc-500">
                     {nextShift.TYPE} · {formatNumber(nextShift.Heure, 1)}h prévues
                   </p>
                 </div>
@@ -630,7 +630,7 @@ export function DashboardView({
                     <p className="font-medium text-zinc-900 tabular-nums">
                       {s.Date}
                     </p>
-                    <p className="text-[11px] text-zinc-500 tabular-nums">
+                    <p className="text-2xs text-zinc-500 tabular-nums">
                       {s.TYPE} · {formatNumber(s.Heure, 2)}h
                     </p>
                   </div>
@@ -638,7 +638,7 @@ export function DashboardView({
                     <p className="font-semibold text-zinc-950">
                       {formatCurrency(s.total, hideAmounts)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-2xs text-zinc-500">
                       {hideAmounts ? '•• €/h' : `${formatNumber(s.hourly, 2)} €/h`}
                     </p>
                   </div>

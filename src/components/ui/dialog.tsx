@@ -55,7 +55,8 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'dialog-content fixed left-[50%] top-[18%] z-50 w-full max-w-lg translate-x-[-50%] rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] shadow-[0_24px_64px_rgba(17,17,19,0.18)] focus:outline-none',
+        // A bottom sheet on phones, a centred window from `sm`.
+        'dialog-content dialog-content--sheet fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] text-[var(--ink)] shadow-[0_24px_64px_rgba(17,17,19,0.18)] focus:outline-none sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-h-[86vh] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:pb-0',
         className
       )}
       {...props}
@@ -65,3 +66,12 @@ export const DialogContent = React.forwardRef<
   </DialogPortal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;
+
+/** Keeps the buttons of a long form reachable. */
+export function DialogActions({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:-mx-5 sm:flex-row sm:justify-end sm:px-5">
+      {children}
+    </div>
+  );
+}

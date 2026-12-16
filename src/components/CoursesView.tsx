@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Search, Trash2 } from 'lucide-react';
+import { Pencil, Search, Trash2, X } from 'lucide-react';
 import type { Livraison } from '../types/database';
 import {
   formatCurrency,
   formatNumber,
   parseFrenchDate,
 } from '../lib/analytics';
+import { isInPeriod, normalizeText, type ViewFocus } from '../lib/search';
+import { ListDetails, ListGroupHeader, ListRow, LoadMore } from './ui/list-row';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import {
   Dialog,
+  DialogActions,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -33,6 +36,8 @@ import {
 } from './ui/table';
 
 interface CoursesViewProps {
+  /** Search the view opens with. */
+  focus: ViewFocus | null;
   livraisons: Livraison[];
   hideAmounts: boolean;
   onUpdateCourse: (
@@ -56,6 +61,7 @@ interface CourseFormValues {
   distanceCalculated: string;
   tip: string;
   bonus: string;
+  time: string;
 }
 
 const EMPTY_FORM: CourseFormValues = {
@@ -72,6 +78,7 @@ const EMPTY_FORM: CourseFormValues = {
   distanceCalculated: '',
   tip: '',
   bonus: '',
+  time: '',
 };
 
 function toInputDate(date: string): string {
@@ -116,11 +123,13 @@ const PAGE_SIZE = 50;
 
 export function CoursesView({
   livraisons,
+  focus,
   hideAmounts,
   onUpdateCourse,
   onDeleteCourse,
 }: CoursesViewProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(focus?.query ?? '');
+  const [period, setPeriod] = useState(focus?.period ?? null);
   const [extraFilter, setExtraFilter] = useState<ExtraFilter>('ALL');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedCourse, setSelectedCourse] = useState<Livraison | null>(null);
@@ -130,11 +139,12 @@ export function CoursesView({
   const [saving, setSaving] = useState(false);
 
   const filteredCourses = useMemo(() => {
-    const search = query.trim().toLowerCase();
+    const search = normalizeText(query);
     return livraisons
       .filter((course) => {
         if (extraFilter === 'TIP' && !course['Pourboire (€)']) return false;
         if (extraFilter === 'BONUS' && !course['Prime (€)']) return false;
+        if (period && !isInPeriod(parseFrenchDate(course.Date), period)) return false;
         if (!search) return true;
         return [
           String(course.id),
@@ -144,7 +154,7 @@ export function CoursesView({
           course.Type ?? '',
           course['Adresse livraison'] ?? '',
           course['Adresse restaurant'] ?? '',
-        ].some((value) => value.toLowerCase().includes(search));
+        ].some((value) => normalizeText(value).includes(search));
       })
       .slice()
       .sort((a, b) => {
@@ -152,8 +162,14 @@ export function CoursesView({
         const dateB = parseFrenchDate(b.Date)?.getTime() ?? 0;
         return dateB - dateA || b.id - a.id;
       });
-  }, [livraisons, query, extraFilter]);
+  }, [livraisons, query, period, extraFilter]);
   const visibleCourses = filteredCourses.slice(0, visibleCount);
+  const visibleDays: { date: string; courses: Livraison[] }[] = [];
+  for (const course of visibleCourses) {
+    const last = visibleDays[visibleDays.length - 1];
+    if (last?.date === course.Date) last.courses.push(course);
+    else visibleDays.push({ date: course.Date, courses: [course] });
+  }
 
   const updateFormField = (field: keyof CourseFormValues, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -177,6 +193,7 @@ export function CoursesView({
       distanceCalculated: String(course['Distance calculée (km)'] ?? ''),
       tip: String(course['Pourboire (€)'] ?? ''),
       bonus: String(course['Prime (€)'] ?? ''),
+      time: course['Heure livraison'] ?? '',
     });
   };
 
@@ -237,6 +254,7 @@ export function CoursesView({
         'Distance calculée (km)': optionalNumber(form.distanceCalculated),
         'Pourboire (€)': optionalNumber(form.tip),
         'Prime (€)': optionalNumber(form.bonus),
+        ...('Heure livraison' in selectedCourse ? { 'Heure livraison': form.time || null } : {}),
       });
       setSelectedCourse(null);
     } catch (error) {
@@ -270,8 +288,10 @@ export function CoursesView({
   };
 
   const numberDetails = (course: Livraison) => [
-    { label: 'Gain réel', value: displayMoney(course['Gain réel (€)'], hideAmounts) },
-    { label: 'Distance réelle', value: displayDistance(course['Distance réelle (km)']) },
+    { label: 'Identifiant', value: `#${course.id}` },
+    ...(course['Heure livraison']
+      ? [{ label: 'Livrée à', value: course['Heure livraison'] }]
+      : []),
     { label: 'Gain affiché', value: displayMoney(course['Gain affiché (€)'], hideAmounts) },
     { label: 'Distance affichée', value: displayDistance(course['Distance affichée (km)']) },
     { label: 'Distance calculée', value: displayDistance(course['Distance calculée (km)']) },
@@ -290,6 +310,17 @@ export function CoursesView({
           <div className="flex min-w-0 items-center gap-3">
             <div className="min-w-0">
               <CardTitle>Courses ({filteredCourses.length})</CardTitle>
+              {period && (
+                <button
+                  type="button"
+                  onClick={() => setPeriod(null)}
+                  aria-label={`Retirer le filtre ${period.label}`}
+                  className="mt-2 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--surface-muted)] px-3 text-xs text-[var(--ink)]"
+                >
+                  {period.label}
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -317,7 +348,9 @@ export function CoursesView({
                 setQuery(event.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder="Code, restaurant, adresse..."
+              placeholder="Code, restaurant, adresse…"
+              type="search"
+              enterKeyHint="search"
               aria-label="Rechercher une course"
               className="w-full pl-8"
             />
@@ -325,181 +358,177 @@ export function CoursesView({
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-2 p-3 xl:hidden">
-          {visibleCourses.map((course) => (
-            <article
-              key={course.id}
-              className="surface-inset min-w-0 rounded-lg p-3"
-            >
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-zinc-950">
-                    {displayText(course.Restaurant) === '—'
-                      ? 'Course sans restaurant'
-                      : displayText(course.Restaurant)}
-                  </p>
-                  <p className="mt-0.5 break-words text-[11px] text-zinc-500">
-                    #{course.id} · {course.Date} · {displayText(course['Code Course'])}
-                  </p>
-                </div>
-                <Badge variant="secondary" className="shrink-0">
-                  {displayText(course.Type)}
-                </Badge>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-950/[0.07] pt-2.5 text-[11px] tabular-nums">
-                {numberDetails(course).map((detail) => (
-                  <div key={detail.label} className="min-w-0">
-                    <p className="text-zinc-400">{detail.label}</p>
-                    <p className="mt-0.5 truncate font-medium text-zinc-800">
-                      {detail.value}
-                    </p>
+        <CardContent className="p-0 sm:p-0 xl:hidden">
+          {visibleDays.map((day) => (
+            <section key={day.date}>
+              <ListGroupHeader
+                label={
+                  parseFrenchDate(day.date)?.toLocaleDateString('fr-FR', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  }) ?? day.date
+                }
+              />
+              {day.courses.map((course) => (
+                <ListRow
+                  key={course.id}
+                  title={course.Restaurant?.trim() || 'Course sans restaurant'}
+                  meta={`${displayText(course['Code Course'])} · ${displayText(course.Type)}`}
+                  value={displayMoney(course['Gain réel (€)'], hideAmounts)}
+                  valueMeta={displayDistance(course['Distance réelle (km)'])}
+                >
+                  <ListDetails
+                    items={[
+                      ...numberDetails(course),
+                      {
+                        label: 'Adresse livraison',
+                        value: displayText(course['Adresse livraison']),
+                        wide: true,
+                      },
+                      {
+                        label: 'Adresse restaurant',
+                        value: displayText(course['Adresse restaurant']),
+                        wide: true,
+                      },
+                    ]}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => openEditDialog(course)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                      Modifier
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="flex-1 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
+                      onClick={() => openDeleteDialog(course)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Supprimer
+                    </Button>
                   </div>
-                ))}
-                <div className="col-span-2 min-w-0">
-                  <p className="text-zinc-400">Adresse livraison</p>
-                  <p className="mt-0.5 break-words text-zinc-800">
-                    {displayText(course['Adresse livraison'])}
-                  </p>
-                </div>
-                <div className="col-span-2 min-w-0">
-                  <p className="text-zinc-400">Adresse restaurant</p>
-                  <p className="mt-0.5 break-words text-zinc-800">
-                    {displayText(course['Adresse restaurant'])}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-3 flex gap-2 border-t border-zinc-950/[0.07] pt-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-10 flex-1"
-                  onClick={() => openEditDialog(course)}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Modifier
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-10 flex-1 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
-                  onClick={() => openDeleteDialog(course)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Supprimer
-                </Button>
-              </div>
-            </article>
+                </ListRow>
+              ))}
+            </section>
           ))}
           {filteredCourses.length === 0 && (
-            <p className="py-8 text-center text-xs text-zinc-400">
+            <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">
               Aucune course trouvée.
             </p>
           )}
         </CardContent>
 
-        <CardContent className="hidden p-0 xl:block">
-          <Table className="min-w-[1420px]">
+        <CardContent className="hidden p-0 sm:p-0 xl:block">
+          <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-20 bg-[var(--surface)] pl-4">
-                  Actions
-                </TableHead>
-                <TableHead className="pl-5">ID</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Code course</TableHead>
+                <TableHead className="pl-5">Date</TableHead>
+                <TableHead>Code</TableHead>
                 <TableHead>Restaurant</TableHead>
+                <TableHead>Livraison</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead className="text-right">Gain réel</TableHead>
+                <TableHead className="text-right">Gain</TableHead>
                 <TableHead className="text-right">Pourboire</TableHead>
                 <TableHead className="text-right">Prime</TableHead>
-                <TableHead className="text-right">Distance réelle</TableHead>
-                <TableHead className="text-right">Gain affiché</TableHead>
-                <TableHead className="text-right">Distance affichée</TableHead>
-                <TableHead>Adresse livraison</TableHead>
-                <TableHead>Adresse restaurant</TableHead>
-                <TableHead className="text-right">Distance calculée</TableHead>
+                <TableHead className="text-right">Distance</TableHead>
+                <TableHead className="text-right">Calculée</TableHead>
+                <TableHead className="pr-4">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibleCourses.map((course) => (
-                <TableRow key={course.id}>
-                  <TableCell className="sticky left-0 z-10 bg-[var(--surface)] pl-4">
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        title="Modifier la course"
-                        aria-label={`Modifier la course ${course['Code Course']?.trim() || course.id}`}
-                        onClick={() => openEditDialog(course)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
-                        title="Supprimer la course"
-                        aria-label={`Supprimer la course ${course['Code Course']?.trim() || course.id}`}
-                        onClick={() => openDeleteDialog(course)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                  <TableCell className="pl-5 text-zinc-500 tabular-nums">
-                    {course.id}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-800 tabular-nums">
-                    {course.Date}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-600">
-                    {displayText(course['Code Course'])}
-                  </TableCell>
-                  <TableCell className="max-w-[200px] whitespace-normal break-words font-medium text-zinc-950">
-                    {displayText(course.Restaurant)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{displayText(course.Type)}</Badge>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-700 tabular-nums">
-                    {displayMoney(course['Gain réel (€)'], hideAmounts)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayExtra(course['Pourboire (€)'], hideAmounts)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayExtra(course['Prime (€)'], hideAmounts)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayDistance(course['Distance réelle (km)'])}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayMoney(course['Gain affiché (€)'], hideAmounts)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayDistance(course['Distance affichée (km)'])}
-                  </TableCell>
-                  <TableCell className="max-w-[220px] whitespace-normal break-words text-zinc-600">
-                    {displayText(course['Adresse livraison'])}
-                  </TableCell>
-                  <TableCell className="max-w-[220px] whitespace-normal break-words text-zinc-600">
-                    {displayText(course['Adresse restaurant'])}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
-                    {displayDistance(course['Distance calculée (km)'])}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {visibleCourses.map((course) => {
+                const grouped = course['Gain affiché (€)'] !== course['Gain réel (€)'];
+                const name = course['Code Course']?.trim() || course.id;
+                return (
+                  <TableRow key={course.id}>
+                    <TableCell className="whitespace-nowrap pl-5 text-zinc-800 tabular-nums">
+                      {course.Date}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      <p className="text-zinc-800">{displayText(course['Code Course'])}</p>
+                      <p className="text-2xs text-[var(--muted)]">#{course.id}</p>
+                    </TableCell>
+                    <TableCell className="min-w-[150px] max-w-[240px] whitespace-normal">
+                      <p className="font-medium text-zinc-950">{displayText(course.Restaurant)}</p>
+                      <p className="text-2xs text-[var(--muted)]">
+                        {displayText(course['Adresse restaurant'])}
+                      </p>
+                    </TableCell>
+                    <TableCell className="min-w-[140px] max-w-[240px] whitespace-normal text-zinc-600">
+                      {displayText(course['Adresse livraison'])}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{displayText(course.Type)}</Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      <p className="font-semibold text-zinc-950">
+                        {displayMoney(course['Gain réel (€)'], hideAmounts)}
+                      </p>
+                      {grouped && (
+                        <p className="text-2xs text-[var(--muted)]">
+                          affiché {displayMoney(course['Gain affiché (€)'], hideAmounts)}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
+                      {displayExtra(course['Pourboire (€)'], hideAmounts)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
+                      {displayExtra(course['Prime (€)'], hideAmounts)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      <p className="text-zinc-800">
+                        {displayDistance(course['Distance réelle (km)'])}
+                      </p>
+                      {course['Distance affichée (km)'] !== course['Distance réelle (km)'] && (
+                        <p className="text-2xs text-[var(--muted)]">
+                          affichée {displayDistance(course['Distance affichée (km)'])}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-zinc-600 tabular-nums">
+                      {displayDistance(course['Distance calculée (km)'])}
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title="Modifier la course"
+                          aria-label={`Modifier la course ${name}`}
+                          onClick={() => openEditDialog(course)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-[var(--status-error)] hover:bg-[var(--status-error-bg)]"
+                          title="Supprimer la course"
+                          aria-label={`Supprimer la course ${name}`}
+                          onClick={() => openDeleteDialog(course)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {filteredCourses.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={13} className="py-8 text-center text-zinc-400">
+                  <TableCell colSpan={11} className="py-8 text-center text-[var(--muted)]">
                     Aucune course trouvée.
                   </TableCell>
                 </TableRow>
@@ -508,23 +537,13 @@ export function CoursesView({
           </Table>
         </CardContent>
 
-        {filteredCourses.length > 0 && (
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-[var(--line)] px-5 py-4 text-xs text-[var(--muted)] sm:flex-row">
-            <p className="tabular-nums" aria-live="polite">
-              {visibleCourses.length.toLocaleString('fr-FR')} sur{' '}
-              {filteredCourses.length.toLocaleString('fr-FR')} courses affichées
-            </p>
-            {visibleCourses.length < filteredCourses.length && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-              >
-                Afficher {Math.min(PAGE_SIZE, filteredCourses.length - visibleCourses.length)} de plus
-              </Button>
-            )}
-          </div>
-        )}
+        <LoadMore
+          visible={visibleCount}
+          total={filteredCourses.length}
+          step={PAGE_SIZE}
+          noun="courses"
+          onMore={() => setVisibleCount((count) => count + PAGE_SIZE)}
+        />
       </Card>
 
       <Dialog
@@ -533,7 +552,7 @@ export function CoursesView({
           if (!open) closeDialog();
         }}
       >
-        <DialogContent className="left-3 right-3 top-1/2 max-h-[calc(100dvh-2rem)] w-auto max-w-none translate-x-0 -translate-y-1/2 overflow-y-auto p-4 sm:left-[50%] sm:right-auto sm:w-full sm:max-w-2xl sm:-translate-x-1/2 sm:p-5">
+        <DialogContent className="px-4 pt-5 sm:max-w-2xl sm:px-5">
           {selectedCourse && dialogMode === 'edit' && (
             <form onSubmit={handleSave} className="space-y-4">
               <div>
@@ -542,8 +561,8 @@ export function CoursesView({
                   Modifiez les informations de la course #{selectedCourse.id}.
                 </DialogDescription>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Date
                   <Input
                     type="date"
@@ -552,14 +571,14 @@ export function CoursesView({
                     onChange={(event) => updateFormField('date', event.target.value)}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Code course
                   <Input
                     value={form.code}
                     onChange={(event) => updateFormField('code', event.target.value)}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Restaurant
                   <Input
                     value={form.restaurant}
@@ -568,14 +587,14 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Type
                   <Input
                     value={form.type}
                     onChange={(event) => updateFormField('type', event.target.value)}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Gain réel (€)
                   <Input
                     type="number"
@@ -587,7 +606,7 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Distance réelle (km)
                   <Input
                     type="number"
@@ -599,7 +618,17 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                {'Heure livraison' in selectedCourse && (
+                  <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
+                    Heure de livraison
+                    <Input
+                      type="time"
+                      value={form.time}
+                      onChange={(event) => updateFormField('time', event.target.value)}
+                    />
+                  </label>
+                )}
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Dont pourboire (€)
                   <Input
                     type="number"
@@ -609,7 +638,7 @@ export function CoursesView({
                     onChange={(event) => updateFormField('tip', event.target.value)}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Dont prime (€)
                   <Input
                     type="number"
@@ -619,7 +648,7 @@ export function CoursesView({
                     onChange={(event) => updateFormField('bonus', event.target.value)}
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Gain affiché (€)
                   <Input
                     type="number"
@@ -631,7 +660,7 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Distance affichée (km)
                   <Input
                     type="number"
@@ -643,7 +672,7 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500 sm:col-span-2">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500 col-span-2">
                   Adresse de livraison
                   <Input
                     value={form.deliveryAddress}
@@ -652,7 +681,7 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500 sm:col-span-2">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500 col-span-2">
                   Adresse du restaurant
                   <Input
                     value={form.restaurantAddress}
@@ -661,7 +690,7 @@ export function CoursesView({
                     }
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-[11px] text-zinc-500 sm:col-span-2">
+                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500 col-span-2">
                   Distance calculée (km)
                   <Input
                     type="number"
@@ -679,25 +708,19 @@ export function CoursesView({
                   {dialogError}
                 </p>
               )}
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={saving}
-                  onClick={closeDialog}
-                  className="h-11 sm:h-9"
-                >
+              <DialogActions>
+                <Button type="button" variant="ghost" disabled={saving} onClick={closeDialog}>
                   Annuler
                 </Button>
-                <Button type="submit" disabled={saving} className="h-11 sm:h-9">
+                <Button type="submit" disabled={saving}>
                   {saving ? 'Enregistrement…' : 'Enregistrer'}
                 </Button>
-              </div>
+              </DialogActions>
             </form>
           )}
 
           {selectedCourse && dialogMode === 'delete' && (
-            <div className="space-y-4">
+            <div className="space-y-4 pb-5">
               <div>
                 <DialogTitle>Supprimer cette course ?</DialogTitle>
                 <DialogDescription className="mt-1">

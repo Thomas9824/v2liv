@@ -9,6 +9,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          // Libraries rarely change: a new version of the app does not download them again.
+          manualChunks: {
+            react: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
+            supabase: ['@supabase/auth-js', '@supabase/postgrest-js'],
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       proxy: supabaseUrl && anonKey

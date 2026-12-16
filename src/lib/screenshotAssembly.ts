@@ -17,10 +17,21 @@ export interface AssembledCourse {
   sources: string[];
 }
 
+/** Readable order of a card cut by the screenshot: enough to complete a known run. */
+export interface PartialOrder {
+  code: string;
+  completedAt: string;
+  /** Empty when no screenshot tells the day. */
+  date: string;
+  distanceKm: number | null;
+  gain: number | null;
+}
+
 export interface AssembledScreenshots {
   courses: AssembledCourse[];
   /** Orders seen on a cut card that no other screenshot completes. */
   incompleteCodes: string[];
+  partialOrders: PartialOrder[];
 }
 
 /** Cards of one screenshot belonging to the same day. */
@@ -172,6 +183,10 @@ function isBetter(next: ExtractedCourse, current: ExtractedCourse): boolean {
   return difference !== 0 ? difference > 0 : (next.gain ?? 0) > (current.gain ?? 0);
 }
 
+function getEarliest(time: string, other: string | undefined): string {
+  return other && (!time || other < time) ? other : time;
+}
+
 export function assembleScreenshots(
   readings: ScreenshotReading[],
   fallbackDate: string
@@ -201,7 +216,11 @@ export function assembleScreenshots(
         : `unreadable|${cardIndex}|${orderIndex}`;
       const existing = byIdentity.get(identity);
       byIdentity.set(identity, {
-        course: existing && !isBetter(course, existing.course) ? existing.course : course,
+        course: {
+          ...(existing && !isBetter(course, existing.course) ? existing.course : course),
+          // The courier app sometimes changes a time afterwards: the earliest one is kept.
+          completedAt: getEarliest(course.completedAt, existing?.course.completedAt),
+        },
         sources: [...new Set([...(existing?.sources ?? []), ...sources])],
       });
     });
@@ -212,7 +231,22 @@ export function assembleScreenshots(
     .flatMap((group) => group.cards)
     .flatMap((card) => [card.cutCode, ...card.orders.map(({ code }) => code)])
     .filter((code): code is string => !!code && !complete.has(codeKey(code)));
+  const assembled = new Set(cards.flatMap(({ orders }) => orders.map(identityOf)));
+  const partialOrders = groups.flatMap((group, index) =>
+    group.cards.flatMap((card) =>
+      card.orders
+        .filter((order) => order.code !== '' && !assembled.has(identityOf(order)))
+        .map(({ code, completedAt }) => ({
+          code,
+          completedAt,
+          date: dates[index] ?? '',
+          distanceKm: card.distanceKm,
+          gain: card.gain,
+        }))
+    )
+  );
   return {
+    partialOrders,
     courses: [...byIdentity.values()],
     incompleteCodes: [
       ...new Map(incomplete.map((code) => [codeKey(code), code])).values(),

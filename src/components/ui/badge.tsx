@@ -3,11 +3,11 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors tabular-nums',
+  'inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-2xs font-medium transition-colors tabular-nums',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-[var(--badge-accent-bg)] text-[var(--badge-accent-ink)]',
+        default: 'border-[color-mix(in_srgb,var(--accent-text)_45%,transparent)] text-[var(--accent-text)]',
         secondary: 'border-transparent bg-[var(--surface-muted)] text-[var(--ink-soft)]',
         outline: 'border-[var(--line)] text-[var(--ink-soft)]',
         subtle:

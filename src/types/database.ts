@@ -1,3 +1,5 @@
+import type { AddressPrecision } from '../lib/geocoder';
+
 export interface Livraison {
   id: number;
   user_id?: string;
@@ -16,6 +18,8 @@ export interface Livraison {
   'Pourboire (€)': number | null;
   /** Share of the order, included in 'Gain réel (€)'. */
   'Prime (€)': number | null;
+  /** "HH:MM". Missing when the screenshot did not show it. */
+  'Heure livraison'?: string | null;
 }
 
 export interface PlanningEntry {
@@ -24,20 +28,6 @@ export interface PlanningEntry {
   Date: string;
   Heure: number;
   TYPE: string;
-}
-
-export interface GeocodeCache {
-  user_id?: string;
-  adresse: string;
-  lat: number;
-  lng: number;
-  created_at: string;
-}
-
-export interface DeliveryCoordinate {
-  address: string;
-  lat: number;
-  lng: number;
 }
 
 export interface DeliveryRun {
@@ -61,18 +51,25 @@ export interface DeliveryRun {
   euroPerKm: number;
   shiftType: string | null;
   shiftHours: number | null;
-  deliveryPoints: DeliveryCoordinate[];
 }
 
 export interface DeliveryMapPoint {
   address: string;
   lat: number;
   lng: number;
+  precision: AddressPrecision;
+  /** The address as written on the orders. */
+  spellings: string[];
   count: number;
   totalGain: number;
   restaurants: string[];
   lastDate: string;
-  isAngersArea: boolean;
+}
+
+/** Delivery address that matches no known street. */
+export interface UnknownAddress {
+  address: string;
+  count: number;
 }
 
 export type PeriodGranularity = 'day' | 'week' | 'month' | 'year';

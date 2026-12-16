@@ -22,6 +22,11 @@ const MIN_PIN_BLUE = 40;
 const BUTTON_RUN = 90;
 const BUTTON_MARGIN = 22;
 const INK = 110;
+const FAINT_LINE_GAP = 7;
+const FAINT_LINE_MAX_Y = 280;
+const FAINT_LINE_MARGIN = 60;
+/** Sum of two channels: far below what the eye sees, above the noise of a flat card. */
+const FAINT_LINE_CONTRAST = 6;
 
 export interface Box {
   x0: number;
@@ -189,6 +194,45 @@ function findSeparator(ink: InkMap, scale: number): number | null {
   return null;
 }
 
+/**
+ * The line fades into the card on a shrunken screenshot. It stays the only row that is lighter
+ * than what surrounds it over the whole width of the card.
+ */
+function findFaintSeparator(
+  rgba: Uint8ClampedArray,
+  ink: InkMap,
+  scale: number,
+  isCutBelow: boolean
+): number | null {
+  const x0 = Math.round(120 * scale);
+  const x1 = Math.round(1060 * scale);
+  const gap = Math.round(FAINT_LINE_GAP * scale);
+  const lightness = (x: number, y: number) => {
+    const offset = (y * ink.width + x) * 4;
+    return rgba[offset + 1] + rgba[offset + 2];
+  };
+  let best: { y: number; contrast: number } | null = null;
+  // The header ends near the top: lower down, the shadow under the card looks like a line too.
+  const last = Math.min(FAINT_LINE_MAX_Y, ink.height / scale - (isCutBelow ? FAINT_LINE_GAP + 1 : FAINT_LINE_MARGIN)) * scale;
+  for (let y = Math.round(60 * scale); y < last; y += 1) {
+    let lighter = 0;
+    let count = 0;
+    let contrast = 0;
+    for (let x = x0; x < x1; x += 4) {
+      const difference = lightness(x, y) - Math.max(lightness(x, y - gap), lightness(x, y + gap));
+      count += 1;
+      contrast += difference;
+      if (difference > FAINT_LINE_CONTRAST) lighter += 1;
+    }
+    if (lighter > count * 0.9) {
+      if (!best || contrast > best.contrast) best = { y, contrast };
+    } else if (best) {
+      break;
+    }
+  }
+  return best?.y ?? null;
+}
+
 /** The teal pin marks the restaurant address, the blue one the delivery address. */
 function findPins(rgba: Uint8ClampedArray, ink: InkMap, scale: number): Pin[] {
   const x0 = Math.round(PIN_ZONE[0] * scale);
@@ -300,12 +344,14 @@ function groupOrders(lines: CardLine[], pins: Pin[], scale: number): OrderLayout
 
 export function analyzeCardLayout(
   rgba: Uint8ClampedArray,
-  ink: InkMap
+  ink: InkMap,
+  /** The card goes on below the screenshot: there is no border to skip. */
+  isCutBelow = false
 ): CardLayout {
   const scale = ink.width / REFERENCE_WIDTH;
   const at = (value: number) => Math.round(value * scale);
   eraseButtons(ink, scale);
-  const separator = findSeparator(ink, scale);
+  const separator = findSeparator(ink, scale) ?? findFaintSeparator(rgba, ink, scale, isCutBelow);
   const readZone = ([left, right]: [number, number]): Box[] => {
     if (separator === null) return [];
     return normalizeRows(
@@ -319,12 +365,13 @@ export function analyzeCardLayout(
     });
   };
 
+  const bottom = ink.height - (isCutBelow ? 1 : at(10));
   const lines = normalizeRows(
-    findRows(ink, at(TEXT_LEFT), at(TEXT_RIGHT), separator === null ? 0 : separator + at(8), ink.height - at(10)),
+    findRows(ink, at(TEXT_LEFT), at(TEXT_RIGHT), separator === null ? 0 : separator + at(8), isCutBelow ? ink.height : bottom),
     scale
   ).flatMap(([y0, y1]): CardLine[] => {
     // Glyphs cut by the edge of the screenshot cannot be trusted.
-    if (y0 === 0 || y1 >= ink.height - at(10)) return [];
+    if (y0 === 0 || y1 >= bottom) return [];
     const label = hasInk(ink, at(ICON_GAP[0]), at(ICON_GAP[1]), y0, y1);
     const columns = findColumns(
       ink,

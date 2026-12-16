@@ -32,9 +32,14 @@ export async function readScreenshot(
 ): Promise<ScreenshotReading> {
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  canvas.getContext('2d', { willReadFrequently: true })?.drawImage(bitmap, 0, 0);
+  // Messaging apps shrink screenshots: thin lines vanish unless they are brought back to size.
+  const enlarge = Math.max(1, REFERENCE_WIDTH / bitmap.width);
+  canvas.width = Math.round(bitmap.width * enlarge);
+  canvas.height = Math.round(bitmap.height * enlarge);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Impossible de lire cette image.');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
   const { width, height } = canvas;

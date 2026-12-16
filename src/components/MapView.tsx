@@ -2,38 +2,66 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Search } from 'lucide-react';
-import type { DeliveryMapPoint, GeocodeCache, Livraison } from '../types/database';
+import type { DeliveryMapPoint, Livraison } from '../types/database';
 import { buildDeliveryMapPoints, formatCurrency } from '../lib/analytics';
+import { loadGeocoder, type AddressPrecision, type Geocoder } from '../lib/geocoder';
+// Served under a name that changes with its content: browsers keep it for good.
+import addressBaseUrl from '../assets/adresses-angers.txt?url';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 
 interface MapViewProps {
+  initialQuery: string;
   livraisons: Livraison[];
-  geocodeCache: GeocodeCache[];
   hideAmounts: boolean;
 }
 
+const PAGE_SIZE = 20;
+
+const PRECISION_NOTES: Record<AddressPrecision, string | null> = {
+  numero: null,
+  estime: 'Position estimée entre deux numéros',
+  rue: 'Placé au milieu de la rue',
+};
+
 export function MapView({
+  initialQuery,
   livraisons,
-  geocodeCache,
   hideAmounts,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
 
-  const points = useMemo(
-    () => buildDeliveryMapPoints(livraisons, geocodeCache),
-    [livraisons, geocodeCache]
-  );
+  const [geocoder, setGeocoder] = useState<Geocoder | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
-  const localPoints = useMemo(
-    () => points.filter((p) => p.isAngersArea),
-    [points]
+  useEffect(() => {
+    if (status !== 'loading') return;
+    let active = true;
+    loadGeocoder(addressBaseUrl).then(
+      (locate) => {
+        if (!active) return;
+        setGeocoder(() => locate);
+        setStatus('ready');
+      },
+      () => active && setStatus('error')
+    );
+    return () => {
+      active = false;
+    };
+  }, [status]);
+
+  const { points, unknown } = useMemo(
+    () =>
+      geocoder ? buildDeliveryMapPoints(livraisons, geocoder) : { points: [], unknown: [] },
+    [livraisons, geocoder]
   );
 
   const filteredPoints = useMemo(() => {
@@ -42,9 +70,12 @@ export function MapView({
     return points.filter(
       (p) =>
         p.address.toLowerCase().includes(q) ||
+        p.spellings.some((spelling) => spelling.toLowerCase().includes(q)) ||
         p.restaurants.some((r) => r.toLowerCase().includes(q))
     );
   }, [points, query]);
+
+  const approximate = points.filter((p) => p.precision !== 'numero').length;
 
   const totalDeliveriesMapped = useMemo(
     () => points.reduce((acc, p) => acc + p.count, 0),
@@ -62,7 +93,7 @@ export function MapView({
     });
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+      attribution: '&copy; OpenStreetMap contributors, Base Adresse Nationale',
       maxZoom: 19,
     }).addTo(map);
 
@@ -98,9 +129,18 @@ export function MapView({
         radius: isSelected ? radius + 3 : radius,
         color: isSelected ? 'var(--ink)' : 'var(--surface-raised)',
         weight: isSelected ? 2.5 : 1.2,
-        fillColor: 'var(--badge-accent-ink)',
+        fillColor: 'var(--accent-text)',
         fillOpacity: isSelected ? 0.98 : 0.72,
       });
+      const note = PRECISION_NOTES[pt.precision];
+      if (note) {
+        marker.setStyle({
+          color: isSelected ? 'var(--ink)' : 'var(--accent-text)',
+          weight: 2,
+          dashArray: '3 3',
+          fillOpacity: 0.2,
+        });
+      }
 
       const restosPreview = pt.restaurants.slice(0, 3).join(', ');
       const extraCount =
@@ -137,9 +177,16 @@ export function MapView({
       const lastDate = document.createElement('div');
       lastDate.textContent = `Dernière : ${pt.lastDate}`;
       lastDate.className = 'map-popup-detail';
-      lastDate.style.fontSize = '10px';
       lastDate.style.marginTop = '2px';
       popup.append(lastDate);
+
+      if (note) {
+        const precision = document.createElement('div');
+        precision.textContent = note;
+        precision.className = 'map-popup-detail';
+        precision.style.marginTop = '2px';
+        popup.append(precision);
+      }
 
       marker.bindPopup(popup);
 
@@ -149,6 +196,8 @@ export function MapView({
   }, [points, filteredPoints, query, selectedAddress, hideAmounts]);
 
   const focusPoint = (pt: DeliveryMapPoint) => {
+    // On phones the list sits below the map: bring the map back into view.
+    mapContainerRef.current?.scrollIntoView({ block: 'nearest' });
     setSelectedAddress(pt.address);
     const map = mapRef.current;
     if (map) {
@@ -170,21 +219,40 @@ export function MapView({
               </p>
             </div>
           </div>
-          <Badge variant="subtle" className="tabular-nums">
-            {localPoints.length} sur Angers
-          </Badge>
+          {status === 'loading' && (
+            <span role="status" className="text-xs text-[var(--muted)]">
+              Placement des adresses…
+            </span>
+          )}
+          {status === 'error' && (
+            <div role="alert" className="flex items-center gap-2 text-xs text-[var(--status-error)]">
+              Adresses non chargées
+              <Button type="button" variant="outline" size="sm" onClick={() => setStatus('loading')}>
+                Réessayer
+              </Button>
+            </div>
+          )}
+          {approximate > 0 && (
+            <span className="flex items-center gap-1.5 text-xs text-[var(--muted)] tabular-nums">
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full border-[1.5px] border-dashed border-[var(--accent-text)]"
+              />
+              {approximate} approximative{approximate > 1 ? 's' : ''}
+            </span>
+          )}
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent className="p-0 sm:p-0">
           <div
             ref={mapContainerRef}
-            className="z-0 h-[360px] w-full border-t border-[var(--line)] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0 sm:h-[540px]"
+            className="z-0 h-[46dvh] min-h-[280px] w-full border-t border-[var(--line)] [&_.leaflet-tile-pane]:grayscale [&_.leaflet-tile-pane]:contrast-[1.05] [&_.leaflet-tile-pane]:saturate-0 sm:h-[540px]"
           />
         </CardContent>
       </Card>
 
       {/* Delivery Addresses Directory */}
-      <Card className="flex max-h-[48vh] flex-col xl:col-span-4 xl:max-h-[620px]">
+      <Card className="flex flex-col sm:max-h-[60vh] xl:col-span-4 xl:max-h-[620px]">
         <CardHeader className="pb-3 space-y-3">
           <div>
             <CardTitle>Adresses ({filteredPoints.length})</CardTitle>
@@ -194,22 +262,46 @@ export function MapView({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rue, code postal, restaurant..."
+              placeholder="Rue, code postal, restaurant…"
+              aria-label="Rechercher une adresse"
+              type="search"
+              enterKeyHint="search"
               className="pl-8"
             />
           </div>
         </CardHeader>
 
-        <CardContent className="flex-1 overflow-y-auto border-t border-[var(--line)] p-0">
+        <CardContent className="flex-1 overflow-y-auto border-t border-[var(--line)] p-0 sm:p-0">
+          {unknown.length > 0 && !query.trim() && (
+            <details className="border-b border-[var(--line)]">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-4 text-xs font-medium text-[var(--status-warning)]">
+                Adresses à vérifier
+                <span className="tabular-nums">{unknown.length}</span>
+              </summary>
+              <div className="px-4 pb-3">
+                <p className="text-2xs text-[var(--muted)]">
+                  Rue introuvable ou ambiguë. Corrigez l’adresse dans Courses pour la placer.
+                </p>
+                <ul className="mt-2 space-y-1.5 text-xs text-[var(--ink)]">
+                  {unknown.map(({ address, count }) => (
+                    <li key={address} className="flex justify-between gap-3">
+                      <span className="min-w-0 break-words">{address}</span>
+                      <span className="shrink-0 text-[var(--muted)] tabular-nums">{count}×</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
+          )}
           <div className="divide-y divide-[var(--line)]">
-            {filteredPoints.slice(0, 120).map((pt) => {
+            {filteredPoints.slice(0, visibleCount).map((pt) => {
               const active = selectedAddress === pt.address;
               return (
                 <button
                   key={pt.address}
                   onClick={() => focusPoint(pt)}
                   data-active={active ? 'true' : undefined}
-                  className="map-address-row w-full cursor-pointer px-4 py-2.5 text-left"
+                  className="map-address-row w-full cursor-pointer px-4 py-3 text-left sm:py-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-medium text-zinc-900 line-clamp-1">
@@ -219,7 +311,7 @@ export function MapView({
                       {pt.count}×
                     </Badge>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500 tabular-nums">
+                  <div className="mt-1 flex items-center justify-between text-2xs text-zinc-500 tabular-nums">
                     <span className="truncate max-w-[180px]">
                       {pt.restaurants.slice(0, 2).join(', ')}
                     </span>
@@ -230,7 +322,19 @@ export function MapView({
                 </button>
               );
             })}
-            {filteredPoints.length === 0 && (
+            {filteredPoints.length > visibleCount && (
+              <div className="p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                >
+                  Afficher plus d’adresses
+                </Button>
+              </div>
+            )}
+            {status === 'ready' && filteredPoints.length === 0 && (
               <p className="px-4 py-8 text-center text-xs text-[var(--muted)]">
                 Aucune adresse ne correspond à cette recherche.
               </p>
