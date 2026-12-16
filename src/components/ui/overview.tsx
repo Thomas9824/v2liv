@@ -71,7 +71,20 @@ export function FigureTiles({ figures, className }: { figures: TileFigure[]; cla
   return (
     <div className={cn('grid grid-cols-2 gap-[var(--bento-gap)]', className)}>
       {figures.map(({ label, value, pill, note, fill, onOpen }) => (
-        <Tile key={label} label={label} aside={pill && <Pill>{pill}</Pill>} note={note} fill={fill} onClick={onOpen}>
+        <Tile
+          key={label}
+          label={label}
+          aside={
+            pill && (
+              <span className="tile-wide">
+                <Pill>{pill}</Pill>
+              </span>
+            )
+          }
+          note={note ?? (pill && <span className="tile-narrow">{pill}</span>)}
+          fill={fill}
+          onClick={onOpen}
+        >
           {value}
         </Tile>
       ))}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Bike, Plus } from 'lucide-react';
 import type {
   DeliveryRun,
   NavTab,
@@ -231,7 +231,14 @@ export function DashboardView({
           <Tile
             className="@max-[960px]:order-2"
             label="En tout"
-            aside={<Pill>{stats.totalOrders.toLocaleString('fr-FR')} courses</Pill>}
+            aside={
+            <Pill title={`${stats.totalOrders.toLocaleString('fr-FR')} courses`}>
+              <Bike size={13} strokeWidth={2} aria-hidden="true" />
+              {stats.totalOrders.toLocaleString('fr-FR')}
+              <span aria-hidden="true" className="tile-wide">courses</span>
+              <span className="sr-only"> courses</span>
+            </Pill>
+          }
             onClick={() => onNavigate('courses')}
           >
             <Money value={stats.totalNetPay} hide={hideAmounts} />
