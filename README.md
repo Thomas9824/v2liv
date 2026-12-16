@@ -79,7 +79,7 @@ Chaque page s'ouvre de la même façon que l'accueil : une réponse sur la carte
 
 Les pages sont rangées en quatre groupes (Accueil, Analyse, Activité, Lieux), définis dans `components/navigation.ts` et communs à la barre latérale et au dock mobile. Les filtres vivent dans l'adresse (`q`, `periode`, `filtre`, `lieu` pour les courses, par exemple `#/courses?q=sushi&periode=2026-W50`, voir `lib/route.ts`) : le bouton retour les retrouve, avec la position de défilement. Pour ouvrir une page, passez par `navigate` (`lib/navigation.ts`).
 
-Partout : **Importer des captures**, **Rechercher** (`⌘K` ou `Ctrl K`), masquage des montants. `⌘B` replie la barre latérale.
+Partout : **Importer des captures**, **Rechercher** (`⌘K` ou `Ctrl K`), masquage des montants. `⌘B` replie la barre latérale. Sur téléphone, le **+** de la barre du bas propose d'importer des captures ou d'ajouter un shift.
 
 ## Le métier
 

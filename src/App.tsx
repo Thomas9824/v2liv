@@ -94,6 +94,7 @@ const restaurants = lazyView(() => import('./components/RestaurantsView').then((
 const map = lazyView(() => import('./components/MapView').then((m) => m.MapView));
 const settings = lazyView(() => import('./components/SettingsView').then((m) => m.SettingsView));
 const palettePanel = lazyView(() => import('./components/CommandPalette').then((m) => m.CommandPalette));
+const addPanel = lazyView(() => import('./components/AddSheet').then((m) => m.AddSheet));
 const importPanel = lazyView(() => import('./components/ScreenshotImportDialog').then((m) => m.ScreenshotImportDialog));
 
 const VIEWS: Record<NavTab, { preload: () => void }> = {
@@ -106,7 +107,7 @@ const VIEWS: Record<NavTab, { preload: () => void }> = {
   settings,
 };
 /** The map is heavier and rarely opened: it waits for its first visit. */
-const PRELOADED = [dashboard, palettePanel, analytics, courses, planningView, restaurants, importPanel, settings];
+const PRELOADED = [dashboard, palettePanel, analytics, courses, planningView, restaurants, addPanel, importPanel, settings];
 
 function readTabFromHash(): NavTab {
   const [tab = ''] = splitHash(window.location.hash).path;
@@ -176,7 +177,9 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const searchOpened = useOpenedOnce(searchOpen);
+  const [addOpen, setAddOpen] = useState(false);
   const importOpened = useOpenedOnce(importOpen);
+  const addOpened = useOpenedOnce(addOpen);
   const [hideAmounts, setHideAmounts] = usePersistentFlag(HIDE_AMOUNTS_STORAGE_KEY);
   const [chartPreferences, setChartPreferences] = useState(loadChartPreferences);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -326,6 +329,7 @@ export function App() {
     setPlanning([]);
     setError(null);
     setImportOpen(false);
+    setAddOpen(false);
     setSearchOpen(false);
 
     if (!authenticatedUserId) {
@@ -600,7 +604,7 @@ export function App() {
       <MobileDock
         activeTab={activeTab}
         onSelectTab={navigateTo}
-        onOpenImport={() => setImportOpen(true)}
+        onOpenAdd={() => setAddOpen(true)}
       />
 
       {searchOpened && (
@@ -664,6 +668,17 @@ export function App() {
       <div role="status" aria-live="polite" className="notice-region">
         {notice && <p className="notice">{notice.text}</p>}
       </div>
+      {addOpened && (
+        <Suspense fallback={null}>
+          <addPanel.View
+            open={addOpen}
+            onOpenChange={setAddOpen}
+            planning={planning}
+            onAddPlanning={handleAddPlanning}
+            onOpenImport={() => setImportOpen(true)}
+          />
+        </Suspense>
+      )}
       {importOpened && (
         <Suspense fallback={null}>
           <importPanel.View

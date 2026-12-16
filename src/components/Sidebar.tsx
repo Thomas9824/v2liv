@@ -171,11 +171,11 @@ export function Sidebar({
 interface MobileNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  onOpenImport: () => void;
+  onOpenAdd: () => void;
 }
 
-/** Every page is one tap away, and the import sits under the thumb. */
-export function MobileDock({ activeTab, onSelectTab, onOpenImport }: MobileNavProps) {
+/** Every page is one tap away, and adding sits under the thumb. */
+export function MobileDock({ activeTab, onSelectTab, onOpenAdd }: MobileNavProps) {
   const activeGroup = findGroup(activeTab);
   // A group opens on the page seen last.
   const lastTabs = useRef<Partial<Record<number, NavTab>>>({});
@@ -225,8 +225,9 @@ export function MobileDock({ activeTab, onSelectTab, onOpenImport }: MobileNavPr
         {NAV_GROUPS.slice(0, half).map((_, index) => renderGroup(index))}
         <button
           type="button"
-          onClick={onOpenImport}
-          aria-label="Importer des captures d’écran"
+          onClick={onOpenAdd}
+          aria-label="Ajouter"
+          aria-haspopup="dialog"
           className="mobile-dock-import"
         >
           <Plus size={24} strokeWidth={2} aria-hidden="true" />
@@ -238,7 +239,7 @@ export function MobileDock({ activeTab, onSelectTab, onOpenImport }: MobileNavPr
 }
 
 /** Pages of the same group, on phones: the sidebar shows them on larger screens. */
-export function GroupTabs({ activeTab, onSelectTab }: Omit<MobileNavProps, 'onOpenImport'>) {
+export function GroupTabs({ activeTab, onSelectTab }: Omit<MobileNavProps, 'onOpenAdd'>) {
   const group = NAV_GROUPS[findGroup(activeTab)];
   if (!group || group.tabs.length < 2) return null;
   return (

@@ -292,6 +292,11 @@ html[data-theme="dark"] {
   display: contents;
 }
 
+/* Two tiles side by side keep the same height, whatever wraps inside. */
+.bento .tile {
+  align-self: stretch;
+}
+
 /* Depends on the room left by the sidebar, not on the screen. */
 @container (min-width: 960px) {
   .bento {
