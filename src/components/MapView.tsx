@@ -146,8 +146,11 @@ export function MapView({
     });
     L.control.zoom({ position: 'topright' }).addTo(map);
 
+    // The page sends no referrer, but OpenStreetMap refuses tiles without one (403 "Access blocked"):
+    // the tiles alone send the site's origin, never the page path.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      referrerPolicy: 'strict-origin',
     }).addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);

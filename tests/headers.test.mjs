@@ -29,3 +29,8 @@ test('the app asks search engines and crawlers to stay away', () => {
   assert.match(read('index.html'), /<meta name="robots" content="noindex, nofollow/);
   assert.match(read('public/robots.txt'), /User-agent: \*\nDisallow: \/\n/);
 });
+
+test('map tiles send the site origin, without which OpenStreetMap refuses them', () => {
+  const map = read('src/components/MapView.tsx');
+  assert.match(map, /referrerPolicy: 'strict-origin'/);
+});
