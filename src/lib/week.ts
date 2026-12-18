@@ -1,9 +1,14 @@
 import type { DeliveryRun, PlanningEntry } from '../types/database';
 import { HOURLY_BASE_RATE, getDayKey, getISOWeekInfo, parseFrenchDate } from './analytics';
+import { buildRateParts } from './insights';
+import { isSplitFriday } from './pay';
+import { getShiftDayType } from './planningDuration';
 
 export interface ShiftRates {
   weekday: number;
   weekend: number;
+  /** A planned Friday does not say if it is lunch or dinner: the average of the past ones. */
+  friday: number;
 }
 
 /**
@@ -49,30 +54,49 @@ export function formatDuration(hours: number): string {
   return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${String(rest).padStart(2, '0')}` : ''}`;
 }
 
-const isWeekendShift = (shift: PlanningEntry) => shift.TYPE.toLowerCase().includes('week');
-
-/** Average pay of one hour, by type of shift: only the days with imported deliveries count. */
+/**
+ * Average pay of one hour, by rate: only the days with imported deliveries count. Friday lunch is
+ * a weekday and Friday evening the weekend.
+ */
 export function getShiftRates(runs: DeliveryRun[], planning: PlanningEntry[]): ShiftRates {
   const payByDate = new Map<string, number>();
   for (const run of runs) payByDate.set(run.date, (payByDate.get(run.date) ?? 0) + run.gainReal);
 
-  const totals = { weekday: { hours: 0, pay: 0 }, weekend: { hours: 0, pay: 0 } };
-  for (const shift of planning) {
-    const deliveries = payByDate.get(shift.Date);
-    if (deliveries === undefined) continue;
-    const total = totals[isWeekendShift(shift) ? 'weekend' : 'weekday'];
-    const hours = Number(shift.Heure ?? 0);
+  const totals = {
+    weekday: { hours: 0, pay: 0 },
+    weekend: { hours: 0, pay: 0 },
+    friday: { hours: 0, pay: 0 },
+  };
+  const add = (total: { hours: number; pay: number }, hours: number, deliveries: number) => {
     total.hours += hours;
     total.pay += hours * HOURLY_BASE_RATE + deliveries;
+  };
+  for (const part of buildRateParts(runs, planning)) add(totals[part.rate], part.hours, part.deliveryPay);
+  const fridayHours = new Map<string, number>();
+  for (const shift of planning) {
+    if (!payByDate.has(shift.Date) || !isFridayShift(shift)) continue;
+    fridayHours.set(shift.Date, (fridayHours.get(shift.Date) ?? 0) + Number(shift.Heure ?? 0));
   }
-  const rate = ({ hours, pay }: { hours: number; pay: number }) =>
-    hours > 0 ? pay / hours : HOURLY_BASE_RATE;
-  return { weekday: rate(totals.weekday), weekend: rate(totals.weekend) };
+  for (const [date, hours] of fridayHours) add(totals.friday, hours, payByDate.get(date) ?? 0);
+
+  const rate = ({ hours, pay }: { hours: number; pay: number }, fallback = HOURLY_BASE_RATE) =>
+    hours > 0 ? pay / hours : fallback;
+  const weekend = rate(totals.weekend);
+  return { weekday: rate(totals.weekday), weekend, friday: rate(totals.friday, weekend) };
 }
 
-/** What a planned shift should bring, at the usual rate of its type. */
-export const estimateShift = (shift: PlanningEntry, rates: ShiftRates) =>
-  Number(shift.Heure ?? 0) * rates[isWeekendShift(shift) ? 'weekend' : 'weekday'];
+function isFridayShift(shift: PlanningEntry): boolean {
+  const date = parseFrenchDate(shift.Date);
+  return date !== null && isSplitFriday(date);
+}
+
+/** What a planned shift should bring, at the usual rate of its day. */
+export function estimateShift(shift: PlanningEntry, rates: ShiftRates): number {
+  const rate = isFridayShift(shift)
+    ? rates.friday
+    : rates[getShiftDayType(shift.Date) === 'Week-End' ? 'weekend' : 'weekday'];
+  return Number(shift.Heure ?? 0) * rate;
+}
 
 export function buildWeek(
   runs: DeliveryRun[],

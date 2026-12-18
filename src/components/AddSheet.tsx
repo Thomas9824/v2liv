@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarPlus, ImagePlus } from 'lucide-react';
-import type { PlanningEntry } from '../types/database';
+import type { PlanningEntry, ShiftInput } from '../types/database';
 import { ShiftForm } from './ShiftForm';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import { LinkRow } from './ui/list-row';
@@ -9,7 +9,7 @@ interface AddSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   planning: PlanningEntry[];
-  onAddPlanning: (entry: Omit<PlanningEntry, 'id'>) => Promise<void>;
+  onAddPlanning: (entry: ShiftInput) => Promise<void>;
   onOpenImport: () => void;
 }
 

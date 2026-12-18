@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { DeliveryRun, PlanningEntry } from '../types/database';
+import type { DeliveryRun, PlanningEntry, ShiftInput } from '../types/database';
 import {
   HOURLY_BASE_RATE,
   buildPeriodSummaries,
@@ -12,8 +12,10 @@ import {
   splitPlanningByDate,
 } from '../lib/analytics';
 import {
+  findShiftOn,
   getPlanningDuration,
   getPlanningDurationParts,
+  isDuplicateShiftError,
 } from '../lib/planningDuration';
 import { formatDayName } from '../lib/display';
 import { getNextShiftAnswer } from '../lib/nextShift';
@@ -30,7 +32,14 @@ import {
   TableRow,
 } from './ui/table';
 import { Button } from './ui/button';
-import { DurationFields, ShiftForm, getErrorMessage, inputValueToDate, toInputValue } from './ShiftForm';
+import { DuplicateShiftDialog, type DuplicateShift } from './DuplicateShiftDialog';
+import {
+  DurationFields,
+  ShiftForm,
+  getErrorMessage,
+  inputValueToDate,
+  toInputValue,
+} from './ShiftForm';
 import { Money } from './ui/money';
 import { Overview } from './ui/overview';
 import { Input } from './ui/input';
@@ -41,13 +50,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from './ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from './ui/select';
 import { DateTile, ListDetails, ListGroupHeader, ListRow, LoadMore } from './ui/list-row';
 
 const PAGE_SIZE = 30;
@@ -56,10 +58,10 @@ interface PlanningViewProps {
   planning: PlanningEntry[];
   runs: DeliveryRun[];
   hideAmounts: boolean;
-  onAddPlanning: (entry: Omit<PlanningEntry, 'id'>) => Promise<void>;
+  onAddPlanning: (entry: ShiftInput) => Promise<void>;
   onUpdatePlanning: (
     id: number,
-    changes: Partial<Omit<PlanningEntry, 'id'>>
+    changes: ShiftInput
   ) => Promise<void>;
   onDeletePlanning: (id: number) => Promise<void>;
   onOpenDay: (date: Date) => void;
@@ -84,11 +86,11 @@ export function PlanningView({
   const [selectedEntry, setSelectedEntry] = useState<PlanningEntry | null>(null);
   const [dialogMode, setDialogMode] = useState<'edit' | 'delete'>('edit');
   const [editDate, setEditDate] = useState('');
-  const [editType, setEditType] = useState<'Semaine' | 'Week-End'>('Semaine');
   const [editHours, setEditHours] = useState('');
   const [editMinutes, setEditMinutes] = useState('0');
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [savingDialog, setSavingDialog] = useState(false);
+  const [duplicate, setDuplicate] = useState<DuplicateShift | null>(null);
 
   const dateToInputValue = (date: string) => {
     const parsed = parseFrenchDate(date);
@@ -99,7 +101,6 @@ export function PlanningView({
     setDialogMode('edit');
     setSelectedEntry(entry);
     setEditDate(dateToInputValue(entry.Date));
-    setEditType(entry.TYPE.toLowerCase().includes('week') ? 'Week-End' : 'Semaine');
     const durationParts = getPlanningDurationParts(Number(entry.Heure));
     setEditHours(durationParts.hours);
     setEditMinutes(durationParts.minutes);
@@ -253,35 +254,23 @@ export function PlanningView({
     }
 
     const date = inputValueToDate(editDate);
-    const hasChanged =
-      date !== selectedEntry.Date ||
-      editType !== selectedEntry.TYPE ||
-      duration.minutes !== Math.round(Number(selectedEntry.Heure) * 60);
-    if (
-      hasChanged &&
-      planning.some(
-        (entry) =>
-          entry.id !== selectedEntry.id &&
-          entry.Date === date &&
-          entry.TYPE === editType &&
-          Math.round(Number(entry.Heure) * 60) === duration.minutes
-      )
-    ) {
-      setDialogError('Ce shift existe déjà dans le planning.');
+    setDialogError(null);
+    const existing = date === selectedEntry.Date ? null : findShiftOn(planning, date, selectedEntry.id);
+    if (existing) {
+      setDuplicate({ date, hours: Number(existing.Heure) });
       return;
     }
 
     setSavingDialog(true);
-    setDialogError(null);
     try {
       await onUpdatePlanning(selectedEntry.id, {
         Date: date,
-        TYPE: editType,
         Heure: duration.decimalHours,
       });
       setSelectedEntry(null);
     } catch (error) {
-      setDialogError(getErrorMessage(error, 'Impossible de modifier ce shift.'));
+      if (isDuplicateShiftError(error)) setDuplicate({ date, hours: null });
+      else setDialogError(getErrorMessage(error, 'Impossible de modifier ce shift.'));
     } finally {
       setSavingDialog(false);
     }
@@ -632,44 +621,18 @@ export function PlanningView({
               <div>
                 <DialogTitle>Modifier le shift</DialogTitle>
                 <DialogDescription className="mt-1">
-                  Modifiez la date, le type ou la durée de ce shift.
+                  Modifiez la date ou la durée de ce shift.
                 </DialogDescription>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
+                <label className="col-span-2 flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
                   Date
                   <Input
                     type="date"
                     required
                     value={editDate}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setEditDate(value);
-                      if (value) {
-                        const weekday = new Date(`${value}T12:00:00`).getDay();
-                        setEditType(
-                          weekday === 0 || weekday === 6 ? 'Week-End' : 'Semaine'
-                        );
-                      }
-                    }}
+                    onChange={(event) => setEditDate(event.target.value)}
                   />
-                </label>
-                <label className="flex min-w-0 flex-col gap-1.5 text-2xs text-zinc-500">
-                  Type
-                  <Select
-                    value={editType}
-                    onValueChange={(value) =>
-                      setEditType(value === 'Week-End' ? 'Week-End' : 'Semaine')
-                    }
-                  >
-                    <SelectTrigger aria-label="Type du shift" className="h-11 w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Semaine">Semaine</SelectItem>
-                      <SelectItem value="Week-End">Week-End</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </label>
                 <DurationFields
                   hours={editHours}
@@ -739,6 +702,7 @@ export function PlanningView({
               </div>
             </div>
           )}
+          <DuplicateShiftDialog shift={duplicate} onClose={() => setDuplicate(null)} />
         </DialogContent>
       </Dialog>
     </div>

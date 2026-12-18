@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { PlanningEntry } from '../types/database';
-import { getPlanningDuration } from '../lib/planningDuration';
+import type { PlanningEntry, ShiftInput } from '../types/database';
+import { findShiftOn, getPlanningDuration, isDuplicateShiftError } from '../lib/planningDuration';
 import { cn } from '../lib/utils';
+import { DuplicateShiftDialog, type DuplicateShift } from './DuplicateShiftDialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -30,9 +31,6 @@ function getTomorrow(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
 }
-
-const getDayType = (date: Date) =>
-  date.getDay() === 0 || date.getDay() === 6 ? 'Week-End' : 'Semaine';
 
 export const inputValueToDate = (value: string) => {
   const [year, month, day] = value.split('-');
@@ -103,7 +101,7 @@ export function DurationFields({
 
 interface ShiftFormProps {
   planning: PlanningEntry[];
-  onAddPlanning: (entry: Omit<PlanningEntry, 'id'>) => Promise<void>;
+  onAddPlanning: (entry: ShiftInput) => Promise<void>;
   onAdded: () => void;
   /** On one line when the screen allows it. */
   wide?: boolean;
@@ -111,11 +109,11 @@ interface ShiftFormProps {
 
 export function ShiftForm({ planning, onAddPlanning, onAdded, wide = false }: ShiftFormProps) {
   const [newDate, setNewDate] = useState(() => toInputValue(getTomorrow()));
-  const [newType, setNewType] = useState<'Semaine' | 'Week-End'>(() => getDayType(getTomorrow()));
   const [newHours, setNewHours] = useState('');
   const [newMinutes, setNewMinutes] = useState('0');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState<DuplicateShift | null>(null);
 
   const handleAddPlanning = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -128,36 +126,29 @@ export function ShiftForm({ planning, onAddPlanning, onAdded, wide = false }: Sh
     }
 
     const date = inputValueToDate(newDate);
-    if (
-      planning.some(
-        (entry) =>
-          entry.Date === date &&
-          entry.TYPE === newType &&
-          Math.round(Number(entry.Heure) * 60) === duration.minutes
-      )
-    ) {
-      setCreateError('Ce shift existe déjà dans le planning.');
+    setCreateError(null);
+    const existing = findShiftOn(planning, date);
+    if (existing) {
+      setDuplicate({ date, hours: Number(existing.Heure) });
       return;
     }
 
     setCreating(true);
-    setCreateError(null);
     try {
       await onAddPlanning({
         Date: date,
-        TYPE: newType,
         Heure: duration.decimalHours,
       });
       // The next shift is often the day after.
       const [year, month, day] = newDate.split('-').map(Number);
       const next = new Date(year, month - 1, day + 1);
       setNewDate(toInputValue(next));
-      setNewType(getDayType(next));
       setNewHours('');
       setNewMinutes('0');
       onAdded();
     } catch (error) {
-      setCreateError(
+      if (isDuplicateShiftError(error)) setDuplicate({ date, hours: null });
+      else setCreateError(
         getErrorMessage(error, 'Impossible d’ajouter ce shift au planning.')
       );
     } finally {
@@ -171,44 +162,17 @@ export function ShiftForm({ planning, onAddPlanning, onAdded, wide = false }: Sh
         onSubmit={handleAddPlanning}
         className={cn(
           'grid min-w-0 grid-cols-2 items-end gap-3',
-          wide && 'xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]'
+          wide && 'xl:grid-cols-[minmax(0,1.4fr)_minmax(5rem,0.7fr)_minmax(5rem,0.7fr)_auto]'
         )}
       >
-        <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
+        <label className={cn('col-span-2 flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500', wide && 'xl:col-span-1')}>
           Date
           <Input
             type="date"
             required
             value={newDate}
-            onChange={(event) => {
-              const value = event.target.value;
-              setNewDate(value);
-              if (value) {
-                const weekday = new Date(`${value}T12:00:00`).getDay();
-                setNewType(weekday === 0 || weekday === 6 ? 'Week-End' : 'Semaine');
-              }
-            }}
+            onChange={(event) => setNewDate(event.target.value)}
           />
-        </label>
-        <label className="flex min-w-0 w-full flex-col gap-1.5 text-2xs text-zinc-500">
-          Type
-          <Select
-            value={newType}
-            onValueChange={(value) =>
-              setNewType(value === 'Week-End' ? 'Week-End' : 'Semaine')
-            }
-          >
-            <SelectTrigger
-              aria-label="Type du shift"
-              className="h-11 w-full sm:h-9"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="Semaine">Semaine</SelectItem>
-              <SelectItem value="Week-End">Week-End</SelectItem>
-            </SelectContent>
-          </Select>
         </label>
         <DurationFields
           hours={newHours}
@@ -234,6 +198,7 @@ export function ShiftForm({ planning, onAddPlanning, onAdded, wide = false }: Sh
           {createError}
         </p>
       )}
+      <DuplicateShiftDialog shift={duplicate} onClose={() => setDuplicate(null)} />
     </>
   );
 }

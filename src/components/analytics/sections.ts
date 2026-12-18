@@ -3,6 +3,8 @@ import { splitHash } from '../../lib/route';
 
 export const ANALYTICS_SECTIONS = [
   { id: 'resume', label: 'Résumé' },
+  { id: 'records', label: 'Records' },
+  { id: 'leviers', label: 'Leviers' },
   { id: 'creneaux', label: 'Créneaux' },
   { id: 'evolution', label: 'Évolution' },
   { id: 'pourboires', label: 'Pourboires' },

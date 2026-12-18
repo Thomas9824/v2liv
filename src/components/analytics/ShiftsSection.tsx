@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { PeriodSummary, PlanningEntry } from '../../types/database';
-import { WEEKDAYS_ORDERED, formatCurrency, formatNumber, getDayKey, parseFrenchDate } from '../../lib/analytics';
+import type { DeliveryRun, PeriodSummary, PlanningEntry } from '../../types/database';
+import { WEEKDAYS_ORDERED, formatCurrency, formatNumber } from '../../lib/analytics';
 import {
   MIN_SERVICES,
+  buildRateMoments,
+  buildRateParts,
   buildServiceGrid,
   buildServices,
   buildShiftMoments,
@@ -27,6 +29,7 @@ const VISIBLE_SHIFTS = 5;
 const LONG_DAY_HOURS = 4;
 
 interface ShiftsSectionProps {
+  runs: DeliveryRun[];
   shifts: PlanningEntry[];
   days: PeriodSummary[];
   worked: WorkedDay[];
@@ -36,6 +39,7 @@ interface ShiftsSectionProps {
 }
 
 export function ShiftsSection({
+  runs,
   shifts,
   days,
   worked,
@@ -62,7 +66,7 @@ export function ShiftsSection({
         <ShiftRanking days={worked} metric={metric} hideAmounts={hideAmounts} />
         <div className="stack min-w-0">
           <TypicalWeek days={worked} cells={cells} metric={metric} hideAmounts={hideAmounts} />
-          <Comparisons shifts={shifts} days={days} worked={worked} metric={metric} hideAmounts={hideAmounts} />
+          <Comparisons runs={runs} shifts={shifts} days={days} worked={worked} metric={metric} hideAmounts={hideAmounts} />
         </div>
       </div>
       <p className="px-1 text-2xs text-[var(--muted)]">
@@ -76,6 +80,7 @@ export function ShiftsSection({
 }
 
 function Comparisons({
+  runs,
   shifts,
   days,
   worked,
@@ -83,12 +88,6 @@ function Comparisons({
   hideAmounts,
 }: Omit<ShiftsSectionProps, 'onMetricChange'>) {
   const groups = useMemo(() => {
-    const weekend = new Set(
-      shifts.flatMap((shift) => {
-        const date = parseFrenchDate(shift.Date);
-        return date && shift.TYPE !== 'Semaine' ? [getDayKey(date)] : [];
-      })
-    );
     const split = (
       [firstLabel, secondLabel]: [string, string],
       isFirst: (day: PeriodSummary) => boolean
@@ -98,13 +97,13 @@ function Comparisons({
     ];
     return [
       buildServices(worked),
-      split(['En semaine', 'Week-end'], (day) => !weekend.has(day.key)),
+      buildRateMoments(buildRateParts(runs, shifts)),
       split(
         [`Moins de ${LONG_DAY_HOURS} h`, `${LONG_DAY_HOURS} h et plus`],
         (day) => day.hoursWorked < LONG_DAY_HOURS
       ),
     ].filter((group) => group.length > 1 && group.every((moment) => moment.hours > 0));
-  }, [shifts, days, worked]);
+  }, [runs, shifts, days, worked]);
 
   return (
     <>

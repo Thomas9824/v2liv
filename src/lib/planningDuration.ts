@@ -1,3 +1,7 @@
+import type { PlanningEntry } from '../types/database';
+import { getDayKey, parseFrenchDate } from './analytics';
+import { getDayType, type DayType } from './pay';
+
 const MAX_PLANNING_DURATION_MINUTES = 12 * 60;
 
 export function getPlanningDuration(
@@ -45,3 +49,36 @@ export function getPlanningDurationParts(decimalHours: number): {
     minutes: String(totalMinutes % 60),
   };
 }
+
+/** A day holds one shift, with all its hours: the captures are imported by whole days. */
+export function findShiftOn(
+  planning: PlanningEntry[],
+  date: string,
+  exceptId?: number
+): PlanningEntry | null {
+  const wanted = parseFrenchDate(date);
+  if (!wanted) return null;
+  const key = getDayKey(wanted);
+  return (
+    planning.find((entry) => {
+      const day = entry.id === exceptId ? null : parseFrenchDate(entry.Date);
+      return day !== null && getDayKey(day) === key;
+    }) ?? null
+  );
+}
+
+/** The database refuses a second shift too, for instance when another device has just added one. */
+export const isDuplicateShiftError = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
+
+/** Type of a "JJ/MM/AAAA" day, saved with each shift. Nobody chooses it: the date decides. */
+export function getShiftDayType(date: string): DayType {
+  const parsed = parseFrenchDate(date);
+  return parsed ? getDayType(parsed) : 'Semaine';
+}
+
+/** Older shifts were typed by hand, with Fridays and holidays as weekdays. */
+export const withDayType = (entry: PlanningEntry): PlanningEntry => ({
+  ...entry,
+  TYPE: getShiftDayType(entry.Date),
+});

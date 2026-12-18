@@ -4,6 +4,8 @@ import { loadModule } from './loadModule.mjs';
 
 const { buildJoinedRuns, buildPeriodSummaries } = loadModule('analytics');
 const {
+  buildRateMoments,
+  buildRateParts,
   buildServiceGrid,
   buildServices,
   buildShiftMoments,
@@ -127,4 +129,37 @@ test('periods in progress or too short are not ranked', () => {
   assert.equal(worst.key, '2026-12-07');
   assert.equal(findExtremes(moments.slice(0, 1), 'payPerHour'), null);
   assert.equal(buildWeekdayMoments(days).length, 0);
+});
+
+test('Friday lunch counts with the weekdays and Friday evening with the weekend', () => {
+  const runs = buildJoinedRuns([
+    order('11/12/2026', '12:20', 2),
+    order('11/12/2026', '13:00', 3),
+    order('11/12/2026', '19:20', 6, 1),
+    order('11/12/2026', '21:00', 7),
+  ]);
+  const parts = buildRateParts(runs, [shift('11/12/2026', 4.5, 'Week-End')]);
+  assert.deepEqual(parts.map(({ rate, orders, deliveryPay, tips }) => [rate, orders, deliveryPay, tips]), [
+    ['weekday', 2, 5, 0],
+    ['weekend', 2, 14, 1],
+  ]);
+  close(parts[0].hours, 2);
+  close(parts[1].hours, 2.5);
+  const [weekday, weekend] = buildRateMoments(parts);
+  close(weekday.payPerHour, (2 * 7.5 + 5) / 2);
+  close(weekend.payPerHour, (2.5 * 7.5 + 13) / 2.5);
+});
+
+test('a Friday with one service goes to its side, and a public holiday is all weekend', () => {
+  const rates = (date, times, hours) =>
+    buildRateParts(buildJoinedRuns(times.map((time) => order(date, time))), [shift(date, hours)]).map(({ rate }) => rate);
+  assert.deepEqual(rates('11/12/2026', ['12:20', '13:00'], 2), ['weekday']);
+  assert.deepEqual(rates('11/12/2026', ['19:20', '21:00'], 2.5), ['weekend']);
+  assert.deepEqual(rates('25/12/2026', ['12:20', '19:20', '21:00'], 4.5), ['weekend']);
+  assert.deepEqual(rates('10/12/2026', ['19:20', '21:00'], 2.5), ['weekday']);
+});
+
+test('a Friday that cannot be split is left out', () => {
+  const runs = buildJoinedRuns([order('11/12/2026', '12:20'), order('11/12/2026', null), order('11/12/2026', '19:20')]);
+  assert.deepEqual(buildRateParts(runs, [shift('11/12/2026', 4.5)]), []);
 });

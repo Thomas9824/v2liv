@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadModule } from './loadModule.mjs';
 
-const { findPayIssue, getRunBonus, hasPayDetail, isPlausibleTip, parsePayDetails } = loadModule('pay');
+const { findPayIssue, getDayType, getHolidayName, getRunBonus, hasPayDetail, isPlausibleTip, parsePayDetails } = loadModule('pay');
 const none = { tip: 0, bonus: 0, bonusPerKm: 0 };
-const bonus = (gain, distanceKm, type, date, pay = {}) =>
-  getRunBonus({ gain, distanceKm, type, date, pay: { ...none, ...pay } });
+const bonus = (gain, distanceKm, type, date, pay = {}, time = null) =>
+  getRunBonus({ gain, distanceKm, type, date, time, pay: { ...none, ...pay } });
 
 test('reads every detail written under a gain', () => {
   assert.deepEqual(parsePayDetails(['+3.82 €']), none);
@@ -68,4 +68,37 @@ test('amounts that do not add up are reported', () => {
 test('an unread detail line is not mistaken for an absent one', () => {
   assert.ok(hasPayDetail('(dont 1.78 € de pourboire)'));
   assert.ok(!hasPayDetail('(dont |.7B € de pourboire)'));
+});
+
+test('Friday to Sunday and public holidays are the weekend', () => {
+  const type = (day, month, year = 2026) => getDayType(new Date(year, month - 1, day));
+  assert.deepEqual([14, 15, 16, 17].map((day) => type(day, 12)), Array(4).fill('Semaine'));
+  assert.deepEqual([18, 19, 20].map((day) => type(day, 12)), Array(3).fill('Week-End'));
+  assert.equal(type(11, 11), 'Week-End');
+  assert.equal(type(14, 5), 'Week-End');
+  assert.equal(type(24, 12), 'Semaine');
+});
+
+test('the eleven public holidays are named', () => {
+  const names = [];
+  for (let date = new Date(2027, 0, 1); date.getFullYear() === 2027; date = new Date(2027, date.getMonth(), date.getDate() + 1)) {
+    const name = getHolidayName(date);
+    if (name) names.push(`${date.getDate()}/${date.getMonth() + 1} ${name}`);
+  }
+  assert.deepEqual(names, [
+    '1/1 Jour de l’an', '29/3 Lundi de Pâques', '1/5 Fête du Travail', '6/5 Ascension', '8/5 Victoire de 1945',
+    '17/5 Lundi de Pentecôte', '14/7 Fête nationale', '15/8 Assomption', '1/11 Toussaint', '11/11 Armistice', '25/12 Noël',
+  ]);
+});
+
+test('on Fridays the weekend rate starts at 18:00', () => {
+  // 3.38 € for 1.7 km is the doubled rate: usual in the evening, a bonus at lunch.
+  const friday = (time, date = '11/12/2026') => bonus(3.38, 1.7, 'Simple', date, {}, time);
+  assert.equal(friday('12:40'), 1.19);
+  assert.equal(friday('17:59'), 1.19);
+  assert.equal(friday('18:00'), 0);
+  assert.equal(friday('21:10'), 0);
+  assert.equal(friday(null), 0);
+  // Christmas Day 2026 is a Friday.
+  assert.equal(friday('12:40', '25/12/2026'), 0);
 });

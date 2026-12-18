@@ -1,5 +1,6 @@
 import type { DeliveryRun, PeriodSummary, PlanningEntry } from '../types/database';
 import { ADJUSTMENT_TYPE, HOURLY_BASE_RATE, WEEKDAYS_ORDERED, parseFrenchDate } from './analytics';
+import { EVENING_START, getDayType, isSplitFriday } from './pay';
 import {
   SERVICE_LABELS,
   getDayGroup,
@@ -162,6 +163,105 @@ function shareOut(
         shifts.length === 1
           ? orders
           : orders.filter(({ minute }) => minute !== null && own.includes(minute)),
+    };
+  });
+}
+
+/** Work paid at one rate: a whole day, or one side of a Friday. */
+export interface RatePart {
+  rate: 'weekday' | 'weekend';
+  hours: number;
+  orders: number;
+  /** Tips and bonuses included. */
+  deliveryPay: number;
+  tips: number;
+}
+
+const sumOrders = (orders: { gain: number; tip: number; count: number }[]) => ({
+  orders: orders.reduce((sum, { count }) => sum + count, 0),
+  deliveryPay: orders.reduce((sum, { gain }) => sum + gain, 0),
+  tips: orders.reduce((sum, { tip }) => sum + tip, 0),
+});
+
+/**
+ * Sorts the imported days by rate. Friday lunch goes with the weekdays and Friday evening, from
+ * 18:00, with the weekend: the hours come from the shifts found for the day, the pay from the time
+ * of each delivery. A Friday that cannot be split safely is left out rather than guessed.
+ */
+export function buildRateParts(runs: DeliveryRun[], shifts: PlanningEntry[]): RatePart[] {
+  const hoursByDate = new Map<string, number>();
+  for (const { Date: date, Heure } of shifts) {
+    hoursByDate.set(date, (hoursByDate.get(date) ?? 0) + Number(Heure ?? 0));
+  }
+  const runsByDate = new Map<string, DeliveryRun[]>();
+  for (const run of runs) {
+    if (hoursByDate.has(run.date)) runsByDate.set(run.date, [...(runsByDate.get(run.date) ?? []), run]);
+  }
+  let worked: Map<number, WorkedDay> | null = null;
+  const findWorkedDay = (date: Date) => {
+    worked ??= new Map(buildWorkedDays(runs, shifts).map((day) => [day.date.getTime(), day]));
+    return worked.get(date.getTime());
+  };
+
+  return [...runsByDate].flatMap(([text, dayRuns]): RatePart[] => {
+    const date = parseFrenchDate(text);
+    const hours = hoursByDate.get(text) ?? 0;
+    if (!date) return [];
+    const whole = (rate: RatePart['rate']): RatePart => ({
+      rate,
+      hours,
+      ...sumOrders(
+        dayRuns.map(({ gainReal, tip, orderCount }) => ({ gain: gainReal, tip, count: orderCount }))
+      ),
+    });
+    if (!isSplitFriday(date)) return [whole(getDayType(date) === 'Week-End' ? 'weekend' : 'weekday')];
+
+    const orders = dayRuns.flatMap((run) =>
+      run.orders.map((order) => ({
+        minute: parseTime(order['Heure livraison']),
+        gain: Number(order['Gain réel (€)'] ?? 0),
+        tip: Number(order['Pourboire (€)'] ?? 0),
+        count: run.type === ADJUSTMENT_TYPE ? 0 : 1,
+      }))
+    );
+    const day = findWorkedDay(date);
+    if (!day) {
+      // No known shift fits, but deliveries all on one side are enough.
+      const deliveries = orders.filter(({ count }) => count > 0);
+      if (deliveries.length === 0 || deliveries.some(({ minute }) => minute === null)) return [];
+      const evening = deliveries.filter(({ minute }) => minute! >= EVENING_START).length;
+      if (evening === 0) return [whole('weekday')];
+      return evening === deliveries.length ? [whole('weekend')] : [];
+    }
+    const eveningHours = day.services
+      .filter(({ shift }) => shift.start >= EVENING_START)
+      .reduce((sum, service) => sum + service.hours, 0);
+    if (eveningHours === 0) return [whole('weekday')];
+    if (day.services.every(({ shift }) => shift.start >= EVENING_START)) return [whole('weekend')];
+    // An invoice adjustment has no time: it belongs to neither side.
+    const isEvening = ({ minute }: { minute: number | null }) => minute !== null && minute >= EVENING_START;
+    const timed = orders.filter(({ minute }) => minute !== null);
+    return [
+      { rate: 'weekday', hours: hours - eveningHours, ...sumOrders(timed.filter((order) => !isEvening(order))) },
+      { rate: 'weekend', hours: eveningHours, ...sumOrders(timed.filter(isEvening)) },
+    ];
+  });
+}
+
+/** Weekdays against the weekend, with each side of a Friday where it belongs. */
+export function buildRateMoments(parts: RatePart[]): Moment[] {
+  return (['weekday', 'weekend'] as const).map((rate) => {
+    const own = parts.filter((part) => part.rate === rate && part.hours > 0);
+    const sum = (read: (part: RatePart) => number) => own.reduce((total, part) => total + read(part), 0);
+    return {
+      ...toYield(
+        sum(({ hours }) => hours),
+        sum(({ orders }) => orders),
+        sum(({ deliveryPay, tips }) => deliveryPay - tips)
+      ),
+      key: rate,
+      label: rate === 'weekday' ? 'En semaine' : 'Week-end',
+      detail: `${own.length} jours`,
     };
   });
 }

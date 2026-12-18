@@ -1,29 +1,9 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadModule } from './loadModule.mjs';
 
-const require = createRequire(import.meta.url);
-const ts = require('typescript');
-const source = readFileSync(
-  new URL('../src/lib/planningDuration.ts', import.meta.url),
-  'utf8'
-);
-const compiled = ts.transpileModule(source, {
-  compilerOptions: {
-    module: ts.ModuleKind.CommonJS,
-    target: ts.ScriptTarget.ES2022,
-  },
-}).outputText;
-const planningDuration = { exports: {} };
-new Function('exports', 'require', 'module', compiled)(
-  planningDuration.exports,
-  require,
-  planningDuration
-);
-
-const { getPlanningDuration, getPlanningDurationParts } =
-  planningDuration.exports;
+const { findShiftOn, getPlanningDuration, getPlanningDurationParts, isDuplicateShiftError, withDayType } =
+  loadModule('planningDuration');
 
 test('converts selected hours and five-minute increments to decimal hours', () => {
   assert.deepEqual(getPlanningDuration('2', '5'), {
@@ -56,4 +36,30 @@ test('converts stored decimal hours back to selectable five-minute parts', () =>
     hours: '7',
     minutes: '55',
   });
+});
+
+test('a day holds one shift, whatever its type or length', () => {
+  const planning = [
+    { id: 1, Date: '15/12/2026', Heure: 3, TYPE: 'Semaine' },
+    { id: 2, Date: '16/12/2026', Heure: 2, TYPE: 'Semaine' },
+  ];
+  assert.equal(findShiftOn(planning, '15/12/2026').id, 1);
+  assert.equal(findShiftOn(planning, '17/12/2026'), null);
+  // A shift being edited does not clash with itself.
+  assert.equal(findShiftOn(planning, '15/12/2026', 1), null);
+  assert.equal(findShiftOn(planning, '16/12/2026', 1).id, 2);
+});
+
+test('the refusal of the database is recognised', () => {
+  assert.ok(isDuplicateShiftError({ code: '23505', message: '' }));
+  assert.ok(!isDuplicateShiftError({ code: '42501' }));
+  assert.ok(!isDuplicateShiftError(null));
+});
+
+test('the date corrects the type of older shifts', () => {
+  const type = (Date, TYPE) => withDayType({ id: 1, Date, Heure: 2, TYPE }).TYPE;
+  assert.equal(type('18/12/2026', 'Semaine'), 'Week-End');
+  assert.equal(type('11/11/2026', 'Semaine'), 'Week-End');
+  assert.equal(type('16/12/2026', 'Week-End'), 'Semaine');
+  assert.equal(type('illisible', 'Semaine'), 'Semaine');
 });

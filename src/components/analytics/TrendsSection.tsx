@@ -5,6 +5,8 @@ import type { ChartPreferences } from '../../lib/chartPreferences';
 import { PeriodBarChart } from '../PeriodBarChart';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { formatDuration } from '../../lib/week';
+import type { ServiceStats } from '../../lib/services';
+import { ProgressCard } from './ProgressCard';
 import { openPeriod } from './sections';
 import { GranularityTabs, formatMetric } from './shared';
 import { Money } from '../ui/money';
@@ -19,6 +21,7 @@ const HOURLY_SERIES = [
 const BAR_DAYS = 30;
 
 interface TrendsSectionProps {
+  services: ServiceStats[];
   days: PeriodSummary[];
   points: PeriodPoint[];
   weekdays: WeekdayStat[];
@@ -50,6 +53,7 @@ function HourlyTooltip({
 }
 
 export function TrendsSection({
+  services,
   days,
   points,
   weekdays,
@@ -155,6 +159,7 @@ export function TrendsSection({
           </CardContent>
         </Card>
       </div>
+      <ProgressCard services={services} hideAmounts={hideAmounts} />
     </div>
   );
 }

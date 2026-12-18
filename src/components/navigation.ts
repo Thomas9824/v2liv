@@ -4,6 +4,7 @@ import type { GeometricMarkIcon } from './ui/geometric-mark';
 export const TABS: Record<NavTab, { label: string; icon: GeometricMarkIcon }> = {
   dashboard: { label: 'Accueil', icon: 'dashboard' },
   analytics: { label: 'Analyse', icon: 'analytics' },
+  net: { label: 'Net et frais', icon: 'net' },
   courses: { label: 'Courses', icon: 'courses' },
   planning: { label: 'Planning', icon: 'planning' },
   restaurants: { label: 'Restaurants', icon: 'restaurants' },
@@ -20,7 +21,7 @@ export interface NavGroup {
 /** One map of the app for every screen: a sidebar on computers, a dock on phones. */
 export const NAV_GROUPS: NavGroup[] = [
   { label: 'Accueil', icon: 'dashboard', tabs: ['dashboard'] },
-  { label: 'Analyse', icon: 'analytics', tabs: ['analytics'] },
+  { label: 'Revenus', icon: 'analytics', tabs: ['analytics', 'net'] },
   { label: 'Activité', icon: 'courses', tabs: ['courses', 'planning'] },
   { label: 'Lieux', icon: 'map', tabs: ['restaurants', 'map'] },
 ];

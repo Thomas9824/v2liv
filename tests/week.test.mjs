@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadModule } from './loadModule.mjs';
 
-const { buildWeek, formatDuration, getShiftRates, getWeekBounds } = loadModule('week');
+const { buildWeek, estimateShift, formatDuration, getShiftRates, getWeekBounds } = loadModule('week');
 
 const run = (date, gainReal, orderCount = 1) => {
   const [day, month, year] = date.split('/').map(Number);
@@ -11,7 +11,7 @@ const run = (date, gainReal, orderCount = 1) => {
 const shift = (Date, Heure, TYPE = 'Semaine') => ({ id: 1, Date, Heure, TYPE });
 // Wednesday of week 24 of 2026 (8 to 14 June).
 const NOW = new Date(2026, 5, 10, 15);
-const RATES = { weekday: 15, weekend: 20 };
+const RATES = { weekday: 15, weekend: 20, friday: 18 };
 
 test('the week adds what is earned and what is still planned', () => {
   const week = buildWeek(
@@ -76,4 +76,11 @@ test('hours read as on a clock', () => {
   assert.equal(formatDuration(3), '3 h');
   assert.equal(formatDuration(2.0833), '2 h 05');
   assert.equal(formatDuration(1.9999), '2 h');
+});
+
+test('a planned Friday is estimated from past Fridays, unless it is a public holiday', () => {
+  assert.equal(estimateShift(shift('18/12/2026', 2), RATES), 36);
+  assert.equal(estimateShift(shift('25/12/2026', 2), RATES), 40);
+  assert.equal(estimateShift(shift('17/12/2026', 2), RATES), 30);
+  assert.equal(estimateShift(shift('19/12/2026', 2), RATES), 40);
 });

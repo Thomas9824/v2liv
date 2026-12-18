@@ -30,6 +30,31 @@ export interface PlanningEntry {
   TYPE: string;
 }
 
+/** What the user fills in: the type of day follows the date. */
+export type ShiftInput = Pick<PlanningEntry, 'Date' | 'Heure'>;
+
+/** What the courier declares. One row per user, asked when the page "Net" is first opened. */
+export interface TaxProfile {
+  regime: 'bic_commercial' | 'bic_artisan' | 'bnc' | 'autre';
+  frequence: 'mensuelle' | 'trimestrielle';
+  /** Paid with the contributions, or the highest bracket of the household in percent. */
+  impot: 'liberatoire' | '0' | '11' | '30' | '41' | '45';
+  acre: boolean;
+  /** "AAAA-MM-JJ", unlike the older tables. Needed for the Acre only. */
+  debut_activite: string | null;
+  /** Everything withheld, in percent. For the regime "autre" only. */
+  taux_autre: number | null;
+}
+
+export interface Repair {
+  id: number;
+  user_id?: string;
+  /** "AAAA-MM-JJ", unlike the older tables. */
+  date: string;
+  libelle: string;
+  montant: number;
+}
+
 export interface DeliveryRun {
   id: string;
   date: string;
@@ -124,6 +149,7 @@ export interface AnalyticsRecords {
 export type NavTab =
   | 'dashboard'
   | 'analytics'
+  | 'net'
   | 'planning'
   | 'courses'
   | 'restaurants'

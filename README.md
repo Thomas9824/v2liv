@@ -68,16 +68,17 @@ La navigation passe par le hash de l'URL (`#/courses`) : le bouton retour et le 
 | Page | Route | Rôle |
 |---|---|---|
 | Accueil | `#/dashboard` | Semaine en cours jour par jour (gagné, prévu, captures manquantes), mois en cours et total, répartition des gains, graphique des revenus, historique des trajets et shifts, prochain shift, détail par période |
-| Analyse | `#/analytics/…` | Cinq onglets, décrits dans [Les analyses](#les-analyses) |
+| Analyse | `#/analytics/…` | Sept onglets, décrits dans [Les analyses](#les-analyses) |
+| Net et frais | `#/net` | Ce qu'il reste après l'Urssaf, l'impôt et les réparations, prochaine déclaration, simulation d'un montant. La première visite demande la situation du coursier |
 | Planning | `#/planning` | Heures travaillées et prévues : ajout, modification, suppression |
 | Courses | `#/courses` | Liste filtrable des commandes, modification, suppression |
 | Restaurants | `#/restaurants` | Nombre de commandes, gains, distance et pourboires par restaurant |
 | Carte | `#/map` | Adresses livrées, classées par livraisons ou par pourboires |
-| Réglages | `#/settings` | Synchronisation, export CSV, mode clair ou sombre, palette, montants masqués, repères des graphiques, compte |
+| Réglages | `#/settings` | Synchronisation, export CSV, mode clair ou sombre, palette, montants masqués, repères des graphiques, compte, situation déclarée à l'Urssaf |
 
 Chaque page s'ouvre de la même façon que l'accueil : une réponse sur la carte de la couleur du thème, deux chiffres en tuiles, une seconde réponse sur la carte sombre (`Overview`, `HeroCard`, `NightCard` et `FigureTiles` dans `components/ui/overview.tsx`), puis les listes et graphiques. L'écart entre les cartes est toujours `--bento-gap`.
 
-Les pages sont rangées en quatre groupes (Accueil, Analyse, Activité, Lieux), définis dans `components/navigation.ts` et communs à la barre latérale et au dock mobile. Les filtres vivent dans l'adresse (`q`, `periode`, `filtre`, `lieu` pour les courses, par exemple `#/courses?q=sushi&periode=2026-W50`, voir `lib/route.ts`) : le bouton retour les retrouve, avec la position de défilement. Pour ouvrir une page, passez par `navigate` (`lib/navigation.ts`).
+Les pages sont rangées en quatre groupes (Accueil, Revenus, Activité, Lieux), définis dans `components/navigation.ts` et communs à la barre latérale et au dock mobile. Les filtres vivent dans l'adresse (`q`, `periode`, `filtre`, `lieu` pour les courses, par exemple `#/courses?q=sushi&periode=2026-W50`, voir `lib/route.ts`) : le bouton retour les retrouve, avec la position de défilement. Pour ouvrir une page, passez par `navigate` (`lib/navigation.ts`).
 
 Partout : **Importer des captures**, **Rechercher** (`⌘K` ou `Ctrl K`), masquage des montants. `⌘B` replie la barre latérale. Sur téléphone, le **+** de la barre du bas propose d'importer des captures ou d'ajouter un shift.
 
@@ -137,9 +138,15 @@ Exemple fictif : un double de 2,75 km un mardi affiche 3,93 €. Les deux lignes
 |---|---|
 | `Date` | Texte `JJ/MM/AAAA` |
 | `Heure` | Durée décimale : `3.25` = 3 h 15. 12 h au plus, par pas de 5 minutes |
-| `TYPE` | `Semaine` ou `Week-End` |
+| `TYPE` | `Semaine` ou `Week-End`. **Toujours déduit de la date** (`getDayType` dans `pay.ts`) : vendredi, samedi, dimanche et jours fériés sont `Week-End`. Les formulaires ne le demandent pas, `lib/supabase.ts` l'enregistre avec le shift. La valeur enregistrée est recalculée à la lecture (`withDayType`), car les anciens shifts étaient classés à la main |
 
-Plusieurs lignes peuvent porter la même date : leurs heures s'additionnent.
+**Un seul shift par jour et par utilisateur**, avec le total des heures de la journée : l'app l'explique dans une fenêtre, et un index unique le refuse dans la base. Les anciennes journées à plusieurs lignes ont été regroupées ; les lignes d'origine sont dans `planning_avant_regroupement`, inaccessible depuis l'app.
+
+### `profil_fiscal` et `frais_reparation`
+
+La situation déclarée (une ligne par utilisateur : statut, rythme de déclaration, impôt, Acre) et les réparations. Elles ne sont lues qu'à l'ouverture de la page Net et frais ou des Réglages ; la situation se modifie depuis les deux. **Leurs dates sont de vraies dates SQL** (`AAAA-MM-JJ`), contrairement aux autres tables.
+
+Les calculs et les taux sont dans `src/lib/net.ts`. **Cette page suit la date du virement**, pas celle des courses : une semaine (lundi à dimanche) est payée le deuxième lundi qui suit (`PAYMENT_DELAY_DAYS`), et l'Urssaf se déclare sur l'argent reçu. Ses totaux diffèrent donc de ceux de l'accueil. Chaque mois est compté avec son propre taux, car l'Acre peut s'arrêter en cours d'année.
 
 ### `geocode_cache`
 
@@ -152,6 +159,7 @@ N'est plus utilisée par l'app : la carte calcule tout sur l'appareil. `SECURITY
 | `SECURITY.sql` | Propriétaire des lignes, droits, RLS. Suivre [SECURITY.md](./SECURITY.md) |
 | `ADD_POURBOIRE_PRIME.sql` | Colonnes `Pourboire (€)` et `Prime (€)` |
 | `ADD_HEURE_LIVRAISON.sql` | Colonne `Heure livraison` |
+| `ADD_NET_ET_SHIFT_UNIQUE.sql` | Regroupe les shifts d'une même journée, puis en impose un seul par jour ; tables `profil_fiscal` et `frais_reparation` avec leur RLS |
 
 Ils complètent des tables existantes ; le dépôt ne contient pas leur création. Ils se lancent à la main dans l'éditeur SQL de Supabase.
 
@@ -239,8 +247,10 @@ Tesseract et son modèle français sont téléchargés depuis jsDelivr au premie
 | Onglet | Route | Contenu |
 |---|---|---|
 | Résumé | `#/analytics` | Meilleur service de la semaine, meilleur créneau par type de jour, chiffres clés, meilleures périodes et plus creuses |
+| Records | `#/analytics/records` | Records de gains, de rendement, de volume et séries, avec la moyenne ; dernier record battu ; semaine et mois en cours face au record |
+| Leviers | `#/analytics/leviers` | Semaine et week-end séparés : ce qui va avec un bon service, composition d'une heure, rendement par type de trajet, distance et restaurant |
 | Créneaux | `#/analytics/creneaux` | Classement des créneaux, semaine type, comparaisons |
-| Évolution | `#/analytics/evolution` | Taux horaire dans le temps et par jour, records de journée |
+| Évolution | `#/analytics/evolution` | Taux horaire dans le temps et par jour, records de journée, progression à conditions égales |
 | Pourboires | `#/analytics/pourboires` | Pourboires, primes, meilleurs jours |
 | Trajets | `#/analytics/trajets` | Simples, doubles, triples et records |
 
@@ -248,6 +258,14 @@ Tesseract et son modèle français sont téléchargés depuis jsDelivr au premie
 
 - **Rendement** (Résumé, Créneaux) : base + courses, **hors pourboires**. Il sert à comparer des moments, et un pourboire dépend du client, pas de l'heure.
 - **Taux horaire** (Vue générale, Évolution) : total gagné, **pourboires compris**.
+
+### Records et leviers
+
+- `lib/services.ts` rattache les trajets aux services. Un trajet dure de la livraison précédente à la sienne, **attente comprise** ; au-delà de 60 min, ou pour le premier du service, la durée est inconnue et le trajet n'est pas compté.
+- **Leviers** : les services d'un même tarif sont coupés à la médiane et les deux moitiés comparées. Un écart que le hasard pourrait expliquer (test de Welch, `t < 2`) est affiché comme non concluant. C'est un lien, pas une cause.
+- **Restaurants** : chaque trajet est comparé à ce que son temps rapporte d'habitude au même tarif ; seuls les écarts nets (`t ≥ 2,5`) sont affichés.
+- **À conditions égales** : 8 semaines contre les 8 d'avant, chaque type de service comparé à lui-même, avec les mêmes poids.
+- `lib/records.ts` : une égalité ne bat pas un record, et il faut au moins 5 valeurs pour en avoir un.
 
 ### Retrouver les créneaux
 
@@ -351,7 +369,7 @@ La mise en place complète est dans [SECURITY.md](./SECURITY.md).
 2. **Commandes ≠ trajets.** Compter les lignes donne les commandes. Les trajets viennent de `buildJoinedRuns`.
 3. **« Affiché » ≠ « réel ».** Additionner les colonnes « affiché » compte les doubles deux fois et les triples trois fois.
 4. **Pourboires et primes sont inclus** dans le gain.
-5. **Le vendredi est payé comme le week-end**, midi compris, et les jours fériés aussi.
+5. **Le vendredi est payé en deux parties** : semaine avant 18 h, week-end à partir de 18 h (`EVENING_START`), selon l'heure de livraison. Un vendredi férié est entièrement au tarif week-end. `buildRateParts` fait ce partage pour les statistiques ; un vendredi impossible à partager est laissé de côté. Le planning, lui, garde un seul type par jour.
 6. **Un code ne suffit pas** à identifier une commande : il faut la date.
 7. **Les régularisations** comptent dans la paie mais pas dans les trajets. Filtrez avec `ADJUSTMENT_TYPE` ou `orderCount > 0`.
 8. **Une colonne peut manquer.** L'import n'envoie `Heure livraison` que si les lignes chargées la contiennent.
@@ -363,6 +381,7 @@ La mise en place complète est dans [SECURITY.md](./SECURITY.md).
 | Besoin | Fichier |
 |---|---|
 | Tarif, prime, jours fériés | `src/lib/pay.ts` |
+| Taux Urssaf, impôt, Acre (à revoir chaque année) | `REGIMES` et `RATES_YEAR` dans `src/lib/net.ts` |
 | Base horaire | `HOURLY_BASE_RATE` dans `src/lib/analytics.ts` |
 | Créneaux réservables | `SHIFT_TEMPLATES` dans `src/lib/shifts.ts` |
 | Nouvelle mise en page des captures | `src/lib/cardLayout.ts` |

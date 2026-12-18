@@ -1,6 +1,7 @@
 import { AuthClient } from '@supabase/auth-js';
 import { PostgrestClient } from '@supabase/postgrest-js';
-import type { Livraison, PlanningEntry } from '../types/database';
+import type { Livraison, PlanningEntry, Repair, ShiftInput, TaxProfile } from '../types/database';
+import { getShiftDayType, withDayType } from './planningDuration';
 
 const isDev = import.meta.env.DEV;
 const projectUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -37,10 +38,12 @@ const database = new PostgrestClient(`${supabaseUrl}/rest/v1`, {
   },
 });
 
+type TableName = 'livraisons' | 'planning' | 'profil_fiscal' | 'frais_reparation';
+
 /** Accounts and tables only: the full client also ships realtime, storage and functions. */
 export const supabase = {
   auth,
-  from: (table: 'livraisons' | 'planning') => database.from(table),
+  from: (table: TableName) => database.from(table),
 };
 
 const PAGE_SIZE = 1000;
@@ -84,31 +87,31 @@ export async function deleteLivraison(id: number): Promise<void> {
 }
 
 export async function insertPlanning(
-  entry: Omit<PlanningEntry, 'id'>
+  entry: ShiftInput
 ): Promise<PlanningEntry> {
   const { data, error } = await supabase
     .from('planning')
-    .insert(entry)
+    .insert({ ...entry, TYPE: getShiftDayType(entry.Date) })
     .select('*')
     .single();
 
   if (error) throw error;
-  return data as PlanningEntry;
+  return withDayType(data as PlanningEntry);
 }
 
 export async function updatePlanning(
   id: number,
-  changes: Partial<Omit<PlanningEntry, 'id'>>
+  changes: ShiftInput
 ): Promise<PlanningEntry> {
   const { data, error } = await supabase
     .from('planning')
-    .update(changes)
+    .update({ ...changes, TYPE: getShiftDayType(changes.Date) })
     .eq('id', id)
     .select('*')
     .single();
 
   if (error) throw error;
-  return data as PlanningEntry;
+  return withDayType(data as PlanningEntry);
 }
 
 export async function deletePlanning(id: number): Promise<void> {
@@ -124,7 +127,7 @@ export async function deletePlanning(id: number): Promise<void> {
 
 /** Newest rows first. `expectedPages` are requested together instead of one after the other. */
 async function fetchAll<Row>(
-  table: 'livraisons' | 'planning',
+  table: TableName,
   expectedPages: number
 ): Promise<Row[]> {
   const fetchPage = async (page: number) => {
@@ -148,4 +151,46 @@ async function fetchAll<Row>(
 
 export const fetchAllLivraisons = () => fetchAll<Livraison>('livraisons', 2);
 
-export const fetchAllPlanning = () => fetchAll<PlanningEntry>('planning', 1);
+export const fetchAllPlanning = async () =>
+  (await fetchAll<PlanningEntry>('planning', 1)).map(withDayType);
+
+export const fetchAllRepairs = () => fetchAll<Repair>('frais_reparation', 1);
+
+/** Null until the user has described their situation. */
+export async function fetchTaxProfile(): Promise<TaxProfile | null> {
+  const { data, error } = await supabase.from('profil_fiscal').select('*').maybeSingle();
+  if (error) throw error;
+  return data as TaxProfile | null;
+}
+
+/** The owner is filled in by the database. */
+export async function saveTaxProfile(profile: TaxProfile): Promise<TaxProfile> {
+  const { regime, frequence, impot, acre, debut_activite, taux_autre } = profile;
+  const { data, error } = await supabase
+    .from('profil_fiscal')
+    .upsert({ regime, frequence, impot, acre, debut_activite, taux_autre }, { onConflict: 'user_id' })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as TaxProfile;
+}
+
+export async function insertRepair(repair: Omit<Repair, 'id'>): Promise<Repair> {
+  const { data, error } = await supabase
+    .from('frais_reparation')
+    .insert(repair)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Repair;
+}
+
+export async function deleteRepair(id: number): Promise<void> {
+  const { error } = await supabase
+    .from('frais_reparation')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .single();
+  if (error) throw error;
+}

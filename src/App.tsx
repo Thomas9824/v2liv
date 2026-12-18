@@ -14,6 +14,7 @@ import type {
   NavTab,
   PeriodGranularity,
   PlanningEntry,
+  ShiftInput,
 } from './types/database';
 import {
   deleteLivraison,
@@ -39,6 +40,7 @@ import {
   loadChartPreferences,
   saveChartPreferences,
 } from './lib/chartPreferences';
+import { useFinances } from './components/useFinances';
 import { LoadBoundary } from './components/LoadBoundary';
 import { TABS, compareTabs } from './components/navigation';
 import { GroupTabs, MobileDock, Sidebar } from './components/Sidebar';
@@ -88,6 +90,7 @@ function usePersistentFlag(key: string) {
 // Each view is downloaded on its own, so that the first page does not wait for the others.
 const dashboard = lazyView(() => import('./components/DashboardView').then((m) => m.DashboardView));
 const analytics = lazyView(() => import('./components/AnalyticsView').then((m) => m.AnalyticsView));
+const net = lazyView(() => import('./components/NetView').then((m) => m.NetView));
 const planningView = lazyView(() => import('./components/PlanningView').then((m) => m.PlanningView));
 const courses = lazyView(() => import('./components/CoursesView').then((m) => m.CoursesView));
 const restaurants = lazyView(() => import('./components/RestaurantsView').then((m) => m.RestaurantsView));
@@ -100,6 +103,7 @@ const importPanel = lazyView(() => import('./components/ScreenshotImportDialog')
 const VIEWS: Record<NavTab, { preload: () => void }> = {
   dashboard,
   analytics,
+  net,
   planning: planningView,
   courses,
   restaurants,
@@ -107,7 +111,7 @@ const VIEWS: Record<NavTab, { preload: () => void }> = {
   settings,
 };
 /** The map is heavier and rarely opened: it waits for its first visit. */
-const PRELOADED = [dashboard, palettePanel, analytics, courses, planningView, restaurants, addPanel, importPanel, settings];
+const PRELOADED = [dashboard, palettePanel, analytics, net, courses, planningView, restaurants, addPanel, importPanel, settings];
 
 function readTabFromHash(): NavTab {
   const [tab = ''] = splitHash(window.location.hash).path;
@@ -208,6 +212,7 @@ export function App() {
   const dataRequestId = useRef(0);
   const mainRef = useRef<HTMLElement | null>(null);
   const authenticatedUserId = session?.user.id;
+  const finances = useFinances(authenticatedUserId, activeTab === 'net' || activeTab === 'settings');
 
   useEffect(() => {
     try {
@@ -364,7 +369,7 @@ export function App() {
   };
 
   const handleAddPlanning = useCallback(
-    async (entry: Omit<PlanningEntry, 'id'>) => {
+    async (entry: ShiftInput) => {
       const created = await insertPlanning(entry);
       setPlanning((current) => [created, ...current]);
       setNotice({ text: 'Shift ajouté au planning' });
@@ -373,7 +378,7 @@ export function App() {
   );
 
   const handleUpdatePlanning = useCallback(
-    async (id: number, changes: Partial<Omit<PlanningEntry, 'id'>>) => {
+    async (id: number, changes: ShiftInput) => {
       const updated = await updatePlanning(id, changes);
       setPlanning((current) =>
         current.map((entry) => (entry.id === id ? updated : entry))
@@ -533,6 +538,16 @@ export function App() {
                   />
                 )}
 
+                {activeTab === 'net' && (
+                  <net.View
+                    runs={runs}
+                    planning={planning}
+                    hideAmounts={hideAmounts}
+                    finances={finances}
+                    onNotice={(text) => setNotice({ text })}
+                  />
+                )}
+
                 {activeTab === 'planning' && (
                   <planningView.View
                     planning={planning}
@@ -592,6 +607,8 @@ export function App() {
                     onExport={() => exportLivraisonsCSV(livraisons)}
                     canExport={livraisons.length > 0}
                     onSignOut={() => void handleSignOut()}
+                    finances={finances}
+                    onNotice={(text) => setNotice({ text })}
                   />
                 )}
               </Suspense>

@@ -131,7 +131,14 @@ function getPayShares(review: CourseReview): { tip: number; bonus: number } {
   const bonus =
     gain === null || distanceKm === null
       ? 0
-      : getRunBonus({ gain, distanceKm, type, date, pay: { ...review.extracted.pay, tip } });
+      : getRunBonus({
+          gain,
+          distanceKm,
+          type,
+          date,
+          time: review.extracted.completedAt,
+          pay: { ...review.extracted.pay, tip },
+        });
   return { tip: getPerOrderValue(tip, type), bonus: getPerOrderValue(bonus, type) };
 }
 

@@ -1134,6 +1134,14 @@ button.tile:hover {
   transform: translateX(3px);
 }
 
+.scrollbar-none {
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 .segmented-indicator {
   position: absolute;
   top: 0.25rem;

@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import type { ThemePreference } from '../App';
 import { CUSTOM_PALETTE_ID, PALETTES, type PaletteChoice } from '../lib/palette';
 import type { ChartPreferences } from '../lib/chartPreferences';
 import { HOURLY_BASE_RATE, formatNumber } from '../lib/analytics';
 import { cn } from '../lib/utils';
+import { getRegimeLabel } from '../lib/net';
 import { MOVING_AVERAGE_WINDOW } from '../lib/chartStats';
+import { TaxProfileDialog } from './TaxProfileDialog';
+import type { Finances } from './useFinances';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Switch } from './ui/switch';
@@ -28,6 +31,8 @@ interface SettingsViewProps {
   onExport: () => void;
   canExport: boolean;
   onSignOut: () => void;
+  finances: Finances;
+  onNotice: (text: string) => void;
 }
 
 const CHART_OPTIONS: { key: keyof ChartPreferences; label: string; hint?: string }[] = [
@@ -171,6 +176,71 @@ function PalettePicker({
   );
 }
 
+/** Regime, rhythm and tax: what the page "Net et frais" is computed from. */
+function SituationCard({ finances, onNotice }: Pick<SettingsViewProps, 'finances' | 'onNotice'>) {
+  const [editing, setEditing] = useState(false);
+  const { data, error, reload, saveProfile } = finances;
+  const profile = data?.profile ?? null;
+  const tax =
+    profile?.impot === 'liberatoire'
+      ? 'Versement libératoire'
+      : profile?.impot === '0'
+        ? 'Non imposable'
+        : `Tranche à ${profile?.impot} %`;
+  const value = (text: string) => <span className="shrink-0 text-right text-[var(--muted)]">{text}</span>;
+
+  return (
+    <Card className="max-lg:order-first">
+      <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+        <CardTitle>Déclaration</CardTitle>
+        {data && (
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            {profile ? 'Modifier' : 'Renseigner'}
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="divide-y divide-[var(--line)] pb-2">
+        {profile ? (
+          <>
+            <div className="flex min-h-13 items-center text-[13px] font-medium text-[var(--ink)]">
+              {getRegimeLabel(profile.regime)}
+            </div>
+            <Row label="Urssaf">{value(profile.frequence === 'mensuelle' ? 'Tous les mois' : 'Tous les trimestres')}</Row>
+            {profile.regime === 'autre' ? (
+              <Row label="Part retenue">{value(`${formatNumber(Number(profile.taux_autre ?? 0), 1)} %`)}</Row>
+            ) : (
+              <>
+                <Row label="Impôt">{value(tax)}</Row>
+                <Row label="Acre">{value(profile.acre ? 'Oui' : 'Non')}</Row>
+              </>
+            )}
+          </>
+        ) : error ? (
+          <div className="flex items-center justify-between gap-4 pb-3 text-[13px]">
+            <p role="alert" className="text-[var(--muted)]">Votre situation n’a pas pu être chargée.</p>
+            <Button variant="outline" onClick={reload}>
+              Réessayer
+            </Button>
+          </div>
+        ) : (
+          <p className="pb-3 text-[13px] text-[var(--muted)]">
+            {data ? 'Indiquez votre statut pour calculer votre net après Urssaf.' : 'Chargement…'}
+          </p>
+        )}
+      </CardContent>
+      <TaxProfileDialog
+        open={editing}
+        onOpenChange={setEditing}
+        profile={profile}
+        onSave={async (next) => {
+          await saveProfile(next);
+          onNotice('Situation enregistrée');
+        }}
+      />
+    </Card>
+  );
+}
+
 export function SettingsView({
   email,
   theme,
@@ -187,6 +257,8 @@ export function SettingsView({
   onExport,
   canExport,
   onSignOut,
+  finances,
+  onNotice,
 }: SettingsViewProps) {
   return (
     <div className="grid items-start gap-[var(--bento-gap)] lg:grid-cols-2">
@@ -236,6 +308,8 @@ export function SettingsView({
           </p>
         </div>
       </section>
+
+      <SituationCard finances={finances} onNotice={onNotice} />
 
       <Card>
         <CardHeader>

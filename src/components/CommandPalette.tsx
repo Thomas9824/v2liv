@@ -69,9 +69,10 @@ const NAV_ITEMS: { id: NavTab; label: string; keywords: string; icon: GeometricM
   { id: 'planning', label: 'Planning', keywords: 'shift creneau heures', icon: 'planning' },
   { id: 'courses', label: 'Courses', keywords: 'commandes livraisons historique', icon: 'courses' },
   { id: 'analytics', label: 'Analyse', keywords: 'analytics stats statistiques records', icon: 'analytics' },
+  { id: 'net', label: 'Net et frais', keywords: 'urssaf cotisations impots simulation salaire declaration reparation acre', icon: 'net' },
   { id: 'restaurants', label: 'Restaurants', keywords: 'restos', icon: 'restaurants' },
   { id: 'map', label: 'Carte', keywords: 'adresses plan map', icon: 'map' },
-  { id: 'settings', label: 'Réglages', keywords: 'parametres theme palette couleurs compte deconnexion', icon: 'settings' },
+  { id: 'settings', label: 'Réglages', keywords: 'parametres theme palette couleurs compte deconnexion regime statut declaration urssaf', icon: 'settings' },
 ];
 
 const SUGGESTIONS = [

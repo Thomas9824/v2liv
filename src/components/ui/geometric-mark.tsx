@@ -8,6 +8,7 @@ import {
   MapPin,
   Settings,
   Store,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -16,6 +17,7 @@ export type GeometricMarkShape = 'square' | 'circle' | 'pixel';
 export type GeometricMarkIcon =
   | 'dashboard'
   | 'analytics'
+  | 'net'
   | 'planning'
   | 'courses'
   | 'restaurants'
@@ -31,6 +33,7 @@ export type GeometricMarkSize = 'xs' | 'sm' | 'md' | 'lg';
 const ICONS: Partial<Record<GeometricMarkIcon, LucideIcon>> = {
   dashboard: House,
   analytics: ChartColumn,
+  net: Wallet,
   planning: CalendarDays,
   courses: Bike,
   restaurants: Store,
