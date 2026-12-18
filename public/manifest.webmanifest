@@ -1,7 +1,6 @@
 {
   "name": "V2Liv",
   "short_name": "V2Liv",
-  "description": "Revenus et activité de coursier",
   "lang": "fr",
   "start_url": "/",
   "display": "standalone",

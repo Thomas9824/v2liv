@@ -243,7 +243,7 @@ export function GroupTabs({ activeTab, onSelectTab }: Omit<MobileNavProps, 'onOp
   const group = NAV_GROUPS[findGroup(activeTab)];
   if (!group || group.tabs.length < 2) return null;
   return (
-    <div className="px-3 pt-3 sm:px-5 md:hidden">
+    <div data-group-tabs className="relative z-10 px-3 pt-3 sm:px-5 md:hidden">
       <Tabs value={activeTab} onValueChange={(tab) => onSelectTab(tab as NavTab)}>
         <TabsList aria-label={group.label}>
           {group.tabs.map((tab) => (

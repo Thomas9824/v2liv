@@ -521,6 +521,11 @@ export function ScreenshotImportDialog({
     try {
       const { createWorker, PSM } = await import('tesseract.js');
       worker = await createWorker('fra', undefined, {
+        // Served by the app itself (scripts/copy-ocr.mjs): no code comes from a CDN.
+        workerPath: '/ocr/worker.min.js',
+        corePath: '/ocr',
+        langPath: '/ocr',
+        workerBlobURL: false,
         logger: (event) => {
           if (event.status === 'loading language traineddata') {
             setProgress('Premier import : téléchargement du lecteur…');

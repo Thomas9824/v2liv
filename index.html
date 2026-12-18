@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>V2Liv — Revenus et activité de coursier</title>
+    <title>V2Liv</title>
+    <!-- Private app: kept out of search engines and their caches. -->
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#050402" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -36,18 +39,18 @@
           root.dataset.theme = root.dataset.theme || 'dark';
           root.dataset.palette = root.dataset.palette || 'ciel';
         }
+        // Fonts load aside: the page shows at once with the font of the device. Added from
+        // here, because the Content Security Policy refuses an onload attribute.
+        var fonts = document.createElement('link');
+        fonts.rel = 'stylesheet';
+        fonts.href =
+          'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Google+Sans:wght@400;500;600&family=Geist+Mono:wght@400..600&family=Inter:wght@400;500;600&display=swap';
+        document.head.appendChild(fonts);
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
-    <!-- Loaded aside: the page shows at once with the font of the device. -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Google+Sans:wght@400;500;600&family=Geist+Mono:wght@400..600&family=Inter:wght@400;500;600&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media = 'all'"
-    />
   </head>
   <body class="antialiased">
     <div id="root"></div>

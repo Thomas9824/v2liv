@@ -919,16 +919,6 @@ button.tile:hover {
   transform: rotate(180deg);
 }
 
-.map-popup-action {
-  display: block;
-  margin-top: 8px;
-  padding-block: 4px;
-  color: var(--accent-text);
-  cursor: pointer;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
 
 .auth-screen {
   display: grid;
@@ -1708,57 +1698,15 @@ html[data-theme="dark"] [class~="bg-zinc-950/35"] {
   border-bottom: 0 !important;
 }
 
-.leaflet-control-attribution {
-  border-top-left-radius: 7px;
-  background: color-mix(in srgb, var(--surface-raised) 92%, transparent) !important;
-  color: var(--muted) !important;
-  backdrop-filter: blur(8px);
-}
 
-.leaflet-control-attribution a {
-  color: var(--ink-soft) !important;
-}
 
-.leaflet-control-attribution a:hover,
-.leaflet-container a.leaflet-popup-close-button:hover {
-  color: var(--accent-text) !important;
-}
 
-.leaflet-container a.leaflet-popup-close-button {
-  color: var(--muted);
-}
 
-.leaflet-popup-content-wrapper {
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-lg) !important;
-  background: var(--surface) !important;
-  color: var(--ink) !important;
-  box-shadow: 0 12px 32px rgb(20 20 18 / 14%) !important;
-}
 
-.leaflet-popup-tip {
-  background: var(--surface) !important;
-}
 
-.leaflet-popup-content {
-  margin: 12px 14px !important;
-  color: var(--ink) !important;
-  font-family: var(--font-sans) !important;
-}
 
-.map-popup-title {
-  color: var(--ink);
-  font-weight: 600;
-}
 
-.map-popup-summary {
-  color: var(--ink-soft);
-}
 
-.map-popup-detail {
-  color: var(--muted);
-  font-size: 11px;
-}
 
 html[data-theme="dark"] .leaflet-tile-pane {
   filter: grayscale(1) invert(0.88) hue-rotate(180deg) brightness(0.82) contrast(0.9);
@@ -1887,5 +1835,135 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
   .tile {
     padding: 1rem 1.25rem;
+  }
+}
+
+/* The map fills the page; the addresses are in a panel over it. */
+.map-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.map-page .leaflet-top {
+  top: var(--map-top, 0px);
+}
+
+.map-sheet {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--map-top, 0px) + 0.5rem);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: 0 -10px 32px rgb(20 20 18 / 14%);
+  will-change: transform;
+}
+
+.map-sheet[data-settling="true"] {
+  transition: transform 420ms var(--ease-out);
+}
+
+.map-sheet-head {
+  flex: none;
+  padding: 0 1rem 0.875rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.map-sheet-head input {
+  user-select: text;
+}
+
+.map-sheet-handle {
+  display: flex;
+  width: 100%;
+  height: 1.625rem;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.map-sheet-handle::before {
+  width: 2.25rem;
+  height: 0.3125rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  content: "";
+}
+
+.map-sheet-handle:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.map-sheet-body {
+  min-height: 0;
+  flex: 1;
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.map-sheet:not([data-snap="full"]) .map-sheet-body {
+  overflow-y: hidden;
+}
+
+
+
+/* On a phone the map is moved with the fingers: no zoom buttons. */
+@media (max-width: 767px) {
+  .map-page .leaflet-control-zoom {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .map-page {
+    position: relative;
+    height: 100%;
+  }
+
+  .map-sheet {
+    top: 0.75rem;
+    right: auto;
+    bottom: 0.75rem;
+    left: 0.75rem;
+    width: min(380px, calc(100% - 1.5rem));
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 12px 32px rgb(20 20 18 / 14%);
+    transform: none !important;
+  }
+
+  .map-sheet-handle {
+    display: none;
+  }
+
+  .map-sheet-head {
+    padding-top: 1rem;
+    touch-action: auto;
+    user-select: auto;
+  }
+
+  .map-sheet-body,
+  .map-sheet:not([data-snap="full"]) .map-sheet-body {
+    padding-bottom: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-sheet[data-settling="true"] {
+    transition: none;
   }
 }

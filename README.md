@@ -240,7 +240,7 @@ Règles à respecter :
 - **La plus petite heure gagne.** L'app de livraison modifie parfois une heure après coup : entre deux captures, on garde la première heure.
 - **Un pourboire doit être plausible** : un nombre entier d'euros moins 0,22 €.
 
-Tesseract et son modèle français sont téléchargés depuis jsDelivr au premier import, puis gardés par le navigateur. Les images, elles, ne quittent pas l'appareil.
+Tesseract et son modèle français sont servis par l'app elle-même (`public/ocr`, copiés par `scripts/copy-ocr.mjs` avant `dev` et `build`), puis gardés par le navigateur. Les images, elles, ne quittent pas l'appareil.
 
 ## Les analyses
 

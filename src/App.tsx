@@ -493,7 +493,11 @@ export function App() {
           <div
             key={activeTab}
             data-direction={visit.direction}
-            className="view-enter mx-auto w-full max-w-[1560px] px-3 pt-3 sm:px-5 md:pt-1"
+            className={
+              activeTab === 'map'
+                ? 'view-enter fixed inset-0 md:static md:h-full'
+                : 'view-enter mx-auto w-full max-w-[1560px] px-3 pt-3 sm:px-5 md:pt-1'
+            }
           >
           {error ? (
             <Card>

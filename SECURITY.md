@@ -25,7 +25,9 @@ This policy is intentionally for a **single owner account**. If the app is later
 
 - The app provides password sign-in only; it has no public sign-up flow.
 - Configure strong password requirements, email confirmation for invitations, and Supabase Auth rate limits. The current UI does not implement a second-factor challenge; add and test that flow before requiring MFA for the owner. Configure CAPTCHA only for endpoints where the deployed Auth flow supports it, then test sign-in and recovery.
-- Serve production over HTTPS and configure the hosting provider's security headers, including a restrictive Content Security Policy compatible with Supabase Auth, Leaflet tiles, and the OCR worker.
+- Security headers are set in `public/_headers` for every page: a Content Security Policy (scripts from the app only, plus the inline script of `index.html` allowed by its hash and WebAssembly for the OCR; network to the app and the Supabase project; map tiles; Google Fonts), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` and HSTS. `tests/headers.test.mjs` fails when the inline script changes without its hash. A new outside service must be added to the policy, or the browser blocks it.
+- The OCR reader (Tesseract) and its French model are served by the app itself (`scripts/copy-ocr.mjs`, run before `dev` and `build`): no code is loaded from a CDN.
+- The app is private: `X-Robots-Tag`, a `robots` meta tag and `robots.txt` keep search engines, their caches and crawlers away, and its title and manifest do not say what it does.
 - Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The anon/publishable key is public by design and is safe to bundle only with the RLS policies above.
 - Never put a `service_role` or Supabase secret key in a `VITE_*` variable, the browser, or the Vite development proxy. The development proxy forwards only the anon key and preserves the user's Auth bearer token.
 

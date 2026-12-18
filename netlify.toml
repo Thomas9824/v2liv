@@ -1,4 +1,4 @@
 # Every production deploy is charged: skip it when nothing that reaches the site has changed.
 # Exit code 0 cancels the build. Identical commits mean a manual or first deploy: always build.
 [build]
-  ignore = """[ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- src public index.html package.json package-lock.json vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json netlify.toml"""
+  ignore = """[ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- src public scripts/copy-ocr.mjs index.html package.json package-lock.json vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json netlify.toml"""

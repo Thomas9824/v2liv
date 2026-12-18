@@ -1,0 +1,3 @@
+# Private app: no crawler, search engine or AI, may read it.
+User-agent: *
+Disallow: /
